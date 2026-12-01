@@ -16,21 +16,26 @@
 package io.openepcis.eventhash.generator.servlet;
 
 import io.openepcis.constants.CBVVersion;
+import io.openepcis.eventhash.CbvBehavior;
 import io.openepcis.eventhash.DocumentWrapperSupport;
 import io.openepcis.eventhash.EventHashGenerator;
 import io.openepcis.model.rest.servlet.ServletSupport;
+import io.smallrye.mutiny.Multi;
 import jakarta.inject.Inject;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 public class EventHashGeneratorServlets {
@@ -46,11 +51,16 @@ public class EventHashGeneratorServlets {
     private record HashRequest(EventHashGenerator generator, String[] hashParameters) {
     }
 
+    // Longest a request may take to hash; tunable with -Dopenepcis.eventhash.servletTimeoutSeconds=N (default 60)
+    private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(Long.getLong("openepcis.eventhash.servletTimeoutSeconds", 60));
+
     // Parse common query parameters (cbvVersion, prehash, beautifyPreHash, hashAlgorithm) into a HashRequest.
     private static HashRequest parseRequest(final HttpServletRequest req) {
-        // Read CBV version (default 2.0.0) and build the generator
-        final String cbvVersion = Optional.ofNullable(req.getParameter("cbvVersion")).orElse(CBVVersion.VERSION_2_0_0.getVersion());
-        final EventHashGenerator generator = new EventHashGenerator(CBVVersion.of(cbvVersion));
+        // Read CBV version (default 2.0) and build the generator; unsupported values give 400
+        final String cbvVersion = req.getParameter("cbvVersion");
+        final CBVVersion version = CbvBehavior.resolve(cbvVersion)
+                .orElseThrow(() -> new BadRequestException("Unsupported cbvVersion '" + cbvVersion + "', use 2.0 or 2.1"));
+        final EventHashGenerator generator = new EventHashGenerator(version);
 
         // Collect the algorithm names that will be returned for each event
         final List<String> hashParameters = new ArrayList<>();
@@ -90,10 +100,11 @@ public class EventHashGeneratorServlets {
             resp.setContentType(MediaType.APPLICATION_JSON);
 
             // Branch on incoming format; JSON path uses the endpoint-specific input transformer
-            servletSupport.writeJson(resp,
-                    contentType.get().contains("application/xml")
-                            ? hashRequest.generator.fromXml(req.getInputStream(), hashRequest.hashParameters)
-                            : hashRequest.generator.fromJson(jsonInputTransformer.transform(req.getInputStream()), hashRequest.hashParameters));
+            final Multi<Map<String, String>> hashes = contentType.get().contains("application/xml")
+                    ? hashRequest.generator.fromXml(req.getInputStream(), hashRequest.hashParameters)
+                    : hashRequest.generator.fromJson(jsonInputTransformer.transform(req.getInputStream()), hashRequest.hashParameters);
+            // Jackson cannot write a Multi (it gives "{}"), so wait for the hashes, at most REQUEST_TIMEOUT, and write them as a list
+            servletSupport.writeJson(resp, hashes.collect().asList().await().atMost(REQUEST_TIMEOUT));
 
         } catch (Exception e) {
             // Wrap non-WebApplicationException causes so the JAX-RS error path serializes them correctly

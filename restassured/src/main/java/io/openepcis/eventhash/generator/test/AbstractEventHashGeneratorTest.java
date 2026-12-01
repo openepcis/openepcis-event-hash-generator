@@ -86,7 +86,7 @@ public abstract class AbstractEventHashGeneratorTest {
                         .accept(ContentType.JSON)
                         .body(url.openStream())
                         .post(documentApi());
-                jsonResponse.then().assertThat().statusCode(200);
+                jsonResponse.then().assertThat().statusCode(200).body(Matchers.containsString("ni:///"));
                 final String jsonString = jsonResponse.body().asString();
                 final URL xmlUrl = ResourceFinder.matching(url, xmlCaptureFiles);
                 if (xmlUrl != null) {
@@ -99,7 +99,7 @@ public abstract class AbstractEventHashGeneratorTest {
                           .accept(ContentType.JSON)
                           .body(IOUtils.toString(xmlUrl.openStream(), StandardCharsets.UTF_8))
                           .post(documentApi());
-                  xmlResponse.then().assertThat().statusCode(200);
+                  xmlResponse.then().assertThat().statusCode(200).body(Matchers.containsString("ni:///"));
                   if (!INVALID_HASH_DOCS.stream().anyMatch(s -> xmlUrl.getFile().contains(s))) {
                     Assertions.assertEquals(
                         jsonResponse.body().asString(),
@@ -129,7 +129,7 @@ public abstract class AbstractEventHashGeneratorTest {
                         .body(
                             "[" + IOUtils.toString(url.openStream(), StandardCharsets.UTF_8) + "]")
                         .post(eventsApi());
-                jsonResponse.then().assertThat().statusCode(200);
+                jsonResponse.then().assertThat().statusCode(200).body(Matchers.containsString("ni:///"));
                 final String jsonString = jsonResponse.body().asString();
                 final URL xmlUrl = ResourceFinder.matching(url, xmlCaptureFiles);
                 if (xmlUrl != null) {
@@ -142,7 +142,7 @@ public abstract class AbstractEventHashGeneratorTest {
                           .accept(ContentType.JSON)
                           .body(IOUtils.toString(xmlUrl.openStream(), StandardCharsets.UTF_8))
                           .post(documentApi());
-                  xmlResponse.then().assertThat().statusCode(200);
+                  xmlResponse.then().assertThat().statusCode(200).body(Matchers.containsString("ni:///"));
                   if (!INVALID_HASH_EVENTS.stream().anyMatch(s -> xmlUrl.getFile().contains(s))) {
                     Assertions.assertEquals(
                         jsonResponse.body().asString(), xmlResponse.body().asString());
@@ -152,5 +152,17 @@ public abstract class AbstractEventHashGeneratorTest {
                 throw new RuntimeException(e);
               }
             });
+  }
+
+  @Test
+  public void unsupportedCbvVersionIsRejected() throws IOException {
+    final URL doc = ResourceFinder.searchResource("2.0", "json", "capture/documents", null).getFirst();
+    final String body = IOUtils.toString(doc.openStream(), StandardCharsets.UTF_8);
+    // Unsupported values are rejected instead of silently hashing with CBV 2.0
+    for (final String version : List.of("2.2", "1.2.2", "abc")) {
+      RestAssured.given().contentType(MediaType.APPLICATION_JSON).accept(ContentType.JSON)
+          .queryParam("cbvVersion", version).body(body).post(documentApi())
+          .then().statusCode(400);
+    }
   }
 }

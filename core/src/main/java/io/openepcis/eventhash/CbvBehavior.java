@@ -17,8 +17,10 @@
 package io.openepcis.eventhash;
 
 import io.openepcis.constants.CBVVersion;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Encapsulates all CBV-version-specific behaviour used during pre-hash canonicalization and
@@ -31,15 +33,16 @@ import java.util.Map;
  *                              in a separate pass at the end (false in CBV 2.0).
  * @param keepSensorElementList whether the {@code sensorElementList} wrapper tag is included
  *                              in the pre-hash output (true in CBV 2.1, false in CBV 2.0).
+ * @param expandAllCuries       whether any CURIE in a sensorReport type/exception/component is expanded (CBV 2.1 rule 15).
  * @param hashUriSuffix         suffix appended to the hash-id URI, e.g. "?ver=CBV2.1".
  */
-public record CbvBehavior(boolean inlineUserExtensions, boolean keepSensorElementList, String hashUriSuffix) {
+public record CbvBehavior(boolean inlineUserExtensions, boolean keepSensorElementList, boolean expandAllCuries, String hashUriSuffix) {
 
     //  Behaviour configuration for CBV 2.0.
-    public static final CbvBehavior CBV_2_0 = new CbvBehavior(false, false, "?ver=CBV2.0");
+    public static final CbvBehavior CBV_2_0 = new CbvBehavior(false, false, false, "?ver=CBV2.0");
 
     //  Behaviour configuration for CBV 2.1.
-    public static final CbvBehavior CBV_2_1 = new CbvBehavior(true, true, "?ver=CBV2.1");
+    public static final CbvBehavior CBV_2_1 = new CbvBehavior(true, true, true, "?ver=CBV2.1");
 
     // Default value for the CBV for hash generation current default: 2.0; change only this line to promote to 2.1 / 2.2 later.
     public static final CBVVersion DEFAULT_VERSION = CBVVersion.VERSION_2_0_0;
@@ -59,4 +62,24 @@ public record CbvBehavior(boolean inlineUserExtensions, boolean keepSensorElemen
     public static CbvBehavior of(final CBVVersion version) {
         return REGISTRY.getOrDefault(version, DEFAULT);
     }
+
+    // Resolves user input such as "2.1", "2.1.0" or "CBV2.1"; blank gives the default, anything unsupported is empty
+    public static Optional<CBVVersion> resolve(final String value) {
+        // no value: keep today's 2.0 default
+        if (StringUtils.isBlank(value)) return Optional.of(DEFAULT_VERSION);
+
+        final String version = value.trim().replaceFirst("(?i)^cbv\\s*", ""); // accept "CBV2.1" and "cbv 2.1"
+        if (!version.matches("\\d+\\.\\d+(\\.\\d+)?")) {
+            return Optional.empty(); // junk like "abc" or "2"
+        }
+
+        return REGISTRY.keySet().stream().filter(v -> majorMinor(v.getVersion()).equals(majorMinor(version))).findFirst(); // only registered versions
+    }
+
+    // "2.1.0" and "2.1" both give "2.1"; the patch level never changes hashing
+    private static String majorMinor(final String version) {
+        final String[] parts = version.split("\\.");
+        return parts[0] + "." + parts[1];
+    }
+
 }

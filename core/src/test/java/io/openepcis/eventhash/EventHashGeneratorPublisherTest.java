@@ -24,8 +24,10 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -126,5 +128,73 @@ class EventHashGeneratorPublisherTest {
             final String hash = jsonHash.get("sha-256");
             assertTrue(hash.endsWith("?ver=CBV2.0"), "expected CBV2.0 suffix, got: " + hash);
         }
+    }
+
+    @Test
+    void hugeExponentInIlmdIsHashedAsTextInBothFormats() {
+        // ILMD lot code "1E999999999" looks like a number with a billion zeros; it must stay text and never be expanded
+        for (final EventHashGenerator generator : List.of(eventHashGenerator, eventHashGenerator21)) {
+            final Map<String, String> xmlOut = assertTimeoutPreemptively(Duration.ofSeconds(10), () -> firstEvent(generator, "/xml/HugeExponentIlmd.xml", true));
+            final Map<String, String> jsonOut = assertTimeoutPreemptively(Duration.ofSeconds(10), () -> firstEvent(generator, "/json/HugeExponentIlmd.json", false));
+
+            assertTrue(xmlOut.get("prehash").contains("{https://ns.example.com/ex/}lotCode=1E999999999"), xmlOut.get("prehash"));
+            assertEquals(xmlOut.get("prehash"), jsonOut.get("prehash"), xmlOut.get("sha-256"));
+            assertEquals(xmlOut.get("sha-256"), jsonOut.get("sha-256"));
+        }
+    }
+
+    @Test
+    void extensionSensorTypeBatteryHashesAlikeInXmlAndJson() throws IOException {
+        // A battery event: XML writes 2.12E-4 and 201.90, JSON writes 0.000212 and 201.9; both must give one hash
+        for (final EventHashGenerator generator : List.of(eventHashGenerator, eventHashGenerator21)) {
+            final Map<String, String> xmlOut = firstEvent(generator, "/xml/ExtensionSensorTypeBattery.xml", true);
+            final Map<String, String> jsonOut = firstEvent(generator, "/json/ExtensionSensorTypeBattery.json", false);
+            final Map<String, String> xmlIriOut = firstEvent(generator, "/xml/ExtensionSensorTypeBatteryIri.xml", true);
+            final String prehash = xmlOut.get("prehash");
+
+            assertTrue(prehash.contains("value=0.000212"), prehash);
+            assertTrue(prehash.contains("value=201.9"), prehash);
+            assertFalse(prehash.contains("E-4"), prehash);
+            assertTrue(prehash.contains("{https://ns.example.com/ex/}lotCode=1E5"), prehash);
+            assertFalse(prehash.contains("lotCode=100000"), prehash);
+            assertEquals(prehash, jsonOut.get("prehash"), xmlOut.get("sha-256"));
+            assertEquals(xmlOut.get("sha-256"), jsonOut.get("sha-256"));
+
+            if (xmlOut.get("sha-256").endsWith("?ver=CBV2.1")) {
+                // CBV 2.1 rule 15: the CURIE is expanded, so the full-IRI XML hashes the same
+                assertTrue(prehash.contains("type=https://ref.openepcis.org/extensions/eu/battery/InitialCapacity"), prehash);
+                assertEquals(prehash, xmlIriOut.get("prehash"));
+                assertEquals(xmlOut.get("sha-256"), xmlIriOut.get("sha-256"));
+            } else {
+                // CBV 2.0 has no CURIE rule, so the CURIE stays as written
+                assertTrue(prehash.contains("type=eubat:InitialCapacity"), prehash);
+                assertNotEquals(xmlOut.get("sha-256"), xmlIriOut.get("sha-256"));
+            }
+        }
+    }
+
+    @Test
+    void cbvVersionInputResolves() {
+        // Short, full and CBV-prefixed forms map to the registered version; blank and null give the 2.0 default
+        for (final String in : List.of("2.0", "2.0.0", "2.0.1", "CBV2.0", "cbv 2.0", " 2.0 ", "")) {
+            assertEquals(Optional.of(CBVVersion.VERSION_2_0_0), CbvBehavior.resolve(in), in);
+        }
+        assertEquals(Optional.of(CBVVersion.VERSION_2_0_0), CbvBehavior.resolve(null));
+        for (final String in : List.of("2.1", "2.1.0", "CBV2.1", "cbv2.1.0")) {
+            assertEquals(Optional.of(CBVVersion.VERSION_2_1_0), CbvBehavior.resolve(in), in);
+        }
+        // Unsupported versions and junk are rejected instead of silently becoming 2.0
+        for (final String in : List.of("2.2", "1.2.2", "2", "abc", "2.1.x", "3.0")) {
+            assertTrue(CbvBehavior.resolve(in).isEmpty(), in);
+        }
+    }
+
+    // Hashes a test resource and returns its only event (pre-hash string plus sha-256)
+    private Map<String, String> firstEvent(final EventHashGenerator generator, final String resource, final boolean xml) throws IOException {
+        final InputStream stream = getClass().getResourceAsStream(resource);
+        final Multi<Map<String, String>> out = xml ? generator.fromXml(stream, "prehash", "sha-256") : generator.fromJson(stream, "prehash", "sha-256");
+        final List<Map<String, String>> events = out.subscribe().asStream().toList();
+        assertEquals(1, events.size(), resource);
+        return events.getFirst();
     }
 }

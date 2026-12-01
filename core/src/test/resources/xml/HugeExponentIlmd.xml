@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<epcis:EPCISDocument xmlns:epcis="urn:epcglobal:epcis:xsd:2"
+                     xmlns:ex="https://ns.example.com/ex/" schemaVersion="2.0" creationDate="2026-12-01T09:00:00.000Z">
+    <EPCISBody>
+        <EventList>
+            <ObjectEvent>
+                <eventTime>2026-12-01T09:00:00.000Z</eventTime>
+                <eventTimeZoneOffset>+01:00</eventTimeZoneOffset>
+                <epcList>
+                    <epc>https://id.gs1.org/01/09521234543213/21/1</epc>
+                </epcList>
+                <action>ADD</action>
+                <bizStep>urn:epcglobal:cbv:bizstep:inspecting</bizStep>
+                <ilmd>
+                    <ex:lotCode>1E999999999</ex:lotCode>
+                </ilmd>
+            </ObjectEvent>
+        </EventList>
+    </EPCISBody>
+</epcis:EPCISDocument>

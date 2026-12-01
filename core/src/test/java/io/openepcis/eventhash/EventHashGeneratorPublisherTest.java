@@ -24,6 +24,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -126,5 +127,41 @@ class EventHashGeneratorPublisherTest {
             final String hash = jsonHash.get("sha-256");
             assertTrue(hash.endsWith("?ver=CBV2.0"), "expected CBV2.0 suffix, got: " + hash);
         }
+    }
+
+    @Test
+    void hugeExponentInIlmdIsHashedAsTextInBothFormats() {
+        // ILMD lot code "1E999999999" looks like a number with a billion zeros; it must stay text and never be expanded
+        for (final EventHashGenerator generator : List.of(eventHashGenerator, eventHashGenerator21)) {
+            final Map<String, String> xmlOut = assertTimeoutPreemptively(Duration.ofSeconds(10), () -> firstEvent(generator, "/xml/HugeExponentIlmd.xml", true));
+            final Map<String, String> jsonOut = assertTimeoutPreemptively(Duration.ofSeconds(10), () -> firstEvent(generator, "/json/HugeExponentIlmd.json", false));
+
+            assertTrue(xmlOut.get("prehash").contains("{https://ns.example.com/ex/}lotCode=1E999999999"), xmlOut.get("prehash"));
+            assertEquals(xmlOut.get("prehash"), jsonOut.get("prehash"), xmlOut.get("sha-256"));
+            assertEquals(xmlOut.get("sha-256"), jsonOut.get("sha-256"));
+        }
+    }
+
+    @Test
+    void extensionSensorTypeBatteryHashesAlikeInXmlAndJson() throws IOException {
+        // A battery event: XML writes 2.12E-4 and 201.90, JSON writes 0.000212 and 201.9; both must give one hash
+        for (final EventHashGenerator generator : List.of(eventHashGenerator, eventHashGenerator21)) {
+            final Map<String, String> xmlOut = firstEvent(generator, "/xml/ExtensionSensorTypeBattery.xml", true);
+            final Map<String, String> jsonOut = firstEvent(generator, "/json/ExtensionSensorTypeBattery.json", false);
+
+            assertTrue(xmlOut.get("prehash").contains("value=0.000212"), xmlOut.get("prehash"));
+            assertTrue(xmlOut.get("prehash").contains("value=201.9"), xmlOut.get("prehash"));
+            assertEquals(xmlOut.get("prehash"), jsonOut.get("prehash"), xmlOut.get("sha-256"));
+            assertEquals(xmlOut.get("sha-256"), jsonOut.get("sha-256"));
+        }
+    }
+
+    // Hashes a test resource and returns its only event (pre-hash string plus sha-256)
+    private Map<String, String> firstEvent(final EventHashGenerator generator, final String resource, final boolean xml) throws IOException {
+        final InputStream stream = getClass().getResourceAsStream(resource);
+        final Multi<Map<String, String>> out = xml ? generator.fromXml(stream, "prehash", "sha-256") : generator.fromJson(stream, "prehash", "sha-256");
+        final List<Map<String, String>> events = out.subscribe().asStream().toList();
+        assertEquals(1, events.size(), resource);
+        return events.getFirst();
     }
 }

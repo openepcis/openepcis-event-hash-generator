@@ -43,8 +43,8 @@ public class ConstantEventHashInfo {
     public static final List<String> EPC_LISTS = List.of(EPCIS.EPC_LIST, EPCIS.CHILD_EPCS, EPCIS.INPUT_EPC_LIST, EPCIS.OUTPUT_EPC_LIST);
     public static final List<String> TIME_ATTRIBUTE_LIST = List.of(EPCIS.EVENT_TIME, EPCIS.TIME, EPCIS.START_TIME, EPCIS.END_TIME);
     public static final String DIGIT_CHECKER = "^-?\\d+(\\.\\d+)?$";
-    // A decimal number in exponent notation, e.g. 2.12E-4 or 1E+3
-    public static final String EXPONENT_NUMBER_CHECKER = "^-?\\d+(\\.\\d+)?[eE][-+]?\\d+$";
+    // Exponent number like 2.12E-4, at most 3 exponent digits so 1E999999999 stays text
+    public static final String EXPONENT_NUMBER_CHECKER = "^-?\\d+(\\.\\d+)?[eE][-+]?\\d{1,3}$";
     public static final List<String> DUPLICATE_ENTRY_CHECK = List.of(EPCIS.SET, EPCIS.UNSET);
     public static final Map<String, String> LIST_OF_OBJECTS = Map.ofEntries(
             entry(EPCIS.QUANTITY_LIST, EPCIS.QUANTITY_ELEMENT),

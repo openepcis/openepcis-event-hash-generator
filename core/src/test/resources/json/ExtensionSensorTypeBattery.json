@@ -1,0 +1,49 @@
+{
+    "@context": [
+	"https://ref.gs1.org/standards/epcis/2.0.0/epcis-context.jsonld",
+	{
+	    "eubat": "https://ref.openepcis.org/extensions/eu/battery/"
+	}
+    ],
+    "type": "EPCISDocument",
+    "schemaVersion": "2.0",
+    "creationDate": "2026-12-01T09:00:00.000Z",
+    "epcisBody": {
+	"eventList": [
+	    {
+		"type": "ObjectEvent",
+		"eventTime": "2024-11-12T05:00:00.000Z",
+		"eventTimeZoneOffset": "+01:00",
+		"epcList": [
+		    "https://id.gs1.org/01/09521104200017/21/CT24-0386-00001"
+		],
+		"action": "OBSERVE",
+		"bizStep": "inspecting",
+		"sensorElementList": [
+		    {
+			"sensorMetadata": {
+			    "time": "2024-11-12T05:00:00.000Z"
+			},
+			"sensorReport": [
+			    {
+				"type": "eubat:InitialCellInternalResistance",
+				"value": 0.000212,
+				"uom": "OHM"
+			    },
+			    {
+				"type": "eubat:InitialCapacity",
+				"value": 201.9,
+				"uom": "AMH"
+			    },
+			    {
+				"type": "Voltage",
+				"value": 3.29,
+				"uom": "VLT"
+			    }
+			]
+		    }
+		]
+	    }
+	]
+    }
+}

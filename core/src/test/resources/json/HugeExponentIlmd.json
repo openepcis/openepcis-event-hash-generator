@@ -1,0 +1,28 @@
+{
+    "@context": [
+	"https://ref.gs1.org/standards/epcis/2.0.0/epcis-context.jsonld",
+	{
+	    "ex": "https://ns.example.com/ex/"
+	}
+    ],
+    "type": "EPCISDocument",
+    "schemaVersion": "2.0",
+    "creationDate": "2026-12-01T09:00:00.000Z",
+    "epcisBody": {
+	"eventList": [
+	    {
+		"type": "ObjectEvent",
+		"eventTime": "2026-12-01T09:00:00.000Z",
+		"eventTimeZoneOffset": "+01:00",
+		"epcList": [
+		    "https://id.gs1.org/01/09521234543213/21/1"
+		],
+		"action": "ADD",
+		"bizStep": "inspecting",
+		"ilmd": {
+		    "ex:lotCode": "1E999999999"
+		}
+	    }
+	]
+    }
+}

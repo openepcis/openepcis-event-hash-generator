@@ -15,6 +15,8 @@
  */
 package io.openepcis.eventhash;
 
+import java.math.BigDecimal;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import io.openepcis.constants.CBVVersion;
@@ -292,7 +294,7 @@ public class ContextNode {
                 && currentNode.getParent().getName() != null
                 && currentNode.getParent().getName().equals(EPCIS.SENSOR_REPORT))) {
             // For sensorReport type/exception field add the gs1 domain
-            return formatSensorField(name, value);
+            return formatSensorField(name, value, currentNode);
         } else if (TIME_ATTRIBUTE_LIST.contains(name)) {
             // For all the date time information within the event convert the information to UTC time
             return name + "=" + PreHashStringGeneratorUtil.formatCanonicalTime(value);
@@ -319,8 +321,8 @@ public class ContextNode {
         } else if (value.equals("")) {
             // If the field value has Null or empty values then return only the name. Used for sensor information in XML document.
             return name;
-        } else if (value.matches(DIGIT_CHECKER)) {
-            // If value contains numbers then format them accordingly 25.0 -> 25, 25.6 -> 25.6 etc.
+        } else if (value.matches(DIGIT_CHECKER) || value.matches(EXPONENT_NUMBER_CHECKER)) {
+            // If value contains numbers then format them accordingly 25.0 -> 25, 25.6 -> 25.6, 2.12E-4 -> 0.000212 etc.
             return name + "=" + gs1IdentifierFormat(value);
         }
         return name + "=" + value;
@@ -343,22 +345,47 @@ public class ContextNode {
                         ? String.valueOf((int) Math.floor(interimValue))
                         : value;
             } else {
-                return value;
+                // CBV 2.0 8.9.2 rule 6: no trailing zeros (25.50 -> 25.5)
+                return new BigDecimal(value).stripTrailingZeros().toPlainString();
             }
+        } else if (value.matches(EXPONENT_NUMBER_CHECKER)) {
+            // The same number in exponent notation (2.12E-4, as Double.toString and XML printers write it)
+            // must yield the same pre-hash as its plain form (0.000212), CBV 2.0 8.9.2 rules 6 and intro:
+            // the hash is independent of the data binding.
+            return new BigDecimal(value).stripTrailingZeros().toPlainString();
         }
         return PreHashStringGeneratorUtil.shortName(value);
     }
 
     // Method to format sensor element fields such as type, exception
-    private String formatSensorField(final String name, String value) {
+    private String formatSensorField(final String name, String value, final ContextNode currentNode) {
         if (value.startsWith(EPCIS.GS1_PREFIX)) {
             value = SENSOR_REPORT_FORMAT.get(name) + value.substring(4);
         } else if (value.startsWith(EPCIS.DEFAULT_CURIE_PREFIX)) {
             value = EPCIS.GS1_CBV_DOMAIN + value.substring(EPCIS.DEFAULT_CURIE_PREFIX.length());
         } else if (!value.contains(":")) {
             value = SENSOR_REPORT_FORMAT.get(name) + value;
+        } else {
+            // A CURIE of an extension vocabulary (eubat:StateOfHealth) is expanded with the namespace
+            // declared for its prefix: the JSON-LD @context or the XML xmlns declarations. Without
+            // this the JSON pre-hash keeps the CURIE while an XML document carrying the full IRI (or
+            // another prefix for the same namespace) yields a different hash for the same event.
+            // The namespaces come from the node itself: the comparator formats sort keys through a
+            // detached ContextNode, and sort key and output must expand the same way (rule 12).
+            value = expandCurie(value, currentNode != null && currentNode.getNamespaces() != null
+                    ? currentNode.getNamespaces() : namespaces);
         }
         return name + "=" + value;
+    }
+
+    // Expand prefix:local with a declared namespace; absolute URIs and unknown prefixes are kept.
+    private static String expandCurie(final String value, final Map<String, String> ns) {
+        final int colon = value.indexOf(':');
+        if (colon <= 0 || ns == null || value.startsWith("//", colon + 1)) {
+            return value;
+        }
+        final String namespace = ns.get(value.substring(0, colon));
+        return namespace == null ? value : namespace + value.substring(colon + 1);
     }
 
     // Method to find the namespace and return the respective string to calling function. Used during the formatting of User Extensions.

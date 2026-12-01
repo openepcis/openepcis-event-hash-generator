@@ -325,9 +325,12 @@ public class ContextNode {
         } else if (value.equals("")) {
             // If the field value has Null or empty values then return only the name. Used for sensor information in XML document.
             return name;
-        } else if (value.matches(DIGIT_CHECKER) || value.matches(EXPONENT_NUMBER_CHECKER)) {
-            // If value contains numbers then format them accordingly 25.0 -> 25, 25.6 -> 25.6, 2.12E-4 -> 0.000212 etc.
+        } else if (value.matches(DIGIT_CHECKER)) {
+            // If value contains numbers then format them accordingly 25.0 -> 25, 25.50 -> 25.5
             return name + "=" + gs1IdentifierFormat(value);
+        } else if (value.matches(EXPONENT_NUMBER_CHECKER)) {
+            // Standard numeric fields are xsd:double, so 2.12E-4 -> 0.000212
+            return name + "=" + new BigDecimal(value).stripTrailingZeros().toPlainString();
         }
         return name + "=" + value;
     }
@@ -352,11 +355,6 @@ public class ContextNode {
                 // CBV 2.0 8.9.2 rule 6: no trailing zeros (25.50 -> 25.5)
                 return new BigDecimal(value).stripTrailingZeros().toPlainString();
             }
-        } else if (value.matches(EXPONENT_NUMBER_CHECKER)) {
-            // The same number in exponent notation (2.12E-4, as Double.toString and XML printers write it)
-            // must yield the same pre-hash as its plain form (0.000212), CBV 2.0 8.9.2 rules 6 and intro:
-            // the hash is independent of the data binding.
-            return new BigDecimal(value).stripTrailingZeros().toPlainString();
         }
         return PreHashStringGeneratorUtil.shortName(value);
     }

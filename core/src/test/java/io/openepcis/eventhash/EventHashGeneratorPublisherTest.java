@@ -153,6 +153,9 @@ class EventHashGeneratorPublisherTest {
 
             assertTrue(prehash.contains("value=0.000212"), prehash);
             assertTrue(prehash.contains("value=201.9"), prehash);
+            assertFalse(prehash.contains("E-4"), prehash);
+            assertTrue(prehash.contains("{https://ns.example.com/ex/}lotCode=1E5"), prehash);
+            assertFalse(prehash.contains("lotCode=100000"), prehash);
             assertEquals(prehash, jsonOut.get("prehash"), xmlOut.get("sha-256"));
             assertEquals(xmlOut.get("sha-256"), jsonOut.get("sha-256"));
 

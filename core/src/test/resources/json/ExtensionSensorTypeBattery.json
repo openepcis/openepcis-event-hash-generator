@@ -2,7 +2,8 @@
     "@context": [
 	"https://ref.gs1.org/standards/epcis/2.0.0/epcis-context.jsonld",
 	{
-	    "eubat": "https://ref.openepcis.org/extensions/eu/battery/"
+	    "eubat": "https://ref.openepcis.org/extensions/eu/battery/",
+	    "ex": "https://ns.example.com/ex/"
 	}
     ],
     "type": "EPCISDocument",
@@ -42,7 +43,10 @@
 			    }
 			]
 		    }
-		]
+		],
+		"ilmd": {
+		    "ex:lotCode": "1E5"
+		}
 	    }
 	]
     }

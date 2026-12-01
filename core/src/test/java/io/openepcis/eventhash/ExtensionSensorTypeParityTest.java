@@ -66,6 +66,9 @@ class ExtensionSensorTypeParityTest {
         final String prehash = json.get("prehash");
         assertTrue(prehash.contains("value=0.000212"), prehash);
         assertTrue(prehash.contains("value=201.9"), prehash);
+        // Exponent form is converted only in standard sensor fields; ILMD text like 1E5 stays as written
+        assertTrue(prehash.contains("{https://ns.example.com/ex/}lotCode=1E5"), prehash);
+        assertFalse(prehash.contains("lotCode=100000"), prehash);
 
         assertEquals(json.get("prehash"), xmlCurie.get("prehash"), "JSON-LD vs XML (CURIE)");
         assertEquals(json.get("sha-256"), xmlCurie.get("sha-256"), "JSON-LD vs XML (CURIE)");

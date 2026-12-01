@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<epcis:EPCISDocument xmlns:epcis="urn:epcglobal:epcis:xsd:2" xmlns:gs1="https://ref.gs1.org/voc/"
+                     xmlns:eubat="https://ref.openepcis.org/extensions/eu/battery/"
+                     schemaVersion="2.0" creationDate="2026-12-01T09:00:00.000Z">
+    <EPCISBody>
+        <EventList>
+            <ObjectEvent>
+                <eventTime>2024-11-12T05:00:00.000Z</eventTime>
+                <eventTimeZoneOffset>+01:00</eventTimeZoneOffset>
+                <epcList>
+                    <epc>https://id.gs1.org/01/09521104200017/21/CT24-0386-00001</epc>
+                </epcList>
+                <action>OBSERVE</action>
+                <bizStep>urn:epcglobal:cbv:bizstep:inspecting</bizStep>
+                <sensorElementList>
+                    <sensorElement>
+                        <sensorMetadata time="2024-11-12T05:00:00.000Z"/>
+                        <sensorReport type="https://ref.openepcis.org/extensions/eu/battery/InitialCellInternalResistance" value="2.12E-4" uom="OHM"/>
+                        <sensorReport type="https://ref.openepcis.org/extensions/eu/battery/InitialCapacity" value="201.90" uom="AMH"/>
+                        <sensorReport type="gs1:Voltage" value="3.290" uom="VLT"/>
+                    </sensorElement>
+                </sensorElementList>
+            </ObjectEvent>
+        </EventList>
+    </EPCISBody>
+</epcis:EPCISDocument>

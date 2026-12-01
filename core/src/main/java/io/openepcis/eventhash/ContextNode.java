@@ -164,6 +164,9 @@ public class ContextNode {
         this.fieldsToExclude = fieldsToExclude;
     }
 
+    // CBV behaviour of the event, set by toShortenedString on the event root
+    private CbvBehavior cbvBehavior;
+
     private void sort(final Boolean standardFieldSort) {
         final HashNodeComparator comparator = new HashNodeComparator(this, standardFieldSort);
 
@@ -177,6 +180,7 @@ public class ContextNode {
     public String toShortenedString(final CBVVersion cbvVersion) {
         // Get the required way to generate pre-hash based on provided CBV version
         final CbvBehavior behavior = CbvBehavior.of(cbvVersion);
+        this.cbvBehavior = behavior; // remembered on the event root so sensor fields can read it
 
         if (behavior.inlineUserExtensions()) {
             // Inline behaviour (CBV 2.1+): user extensions are emitted alongside their standard fields.
@@ -365,17 +369,24 @@ public class ContextNode {
             value = EPCIS.GS1_CBV_DOMAIN + value.substring(EPCIS.DEFAULT_CURIE_PREFIX.length());
         } else if (!value.contains(":")) {
             value = SENSOR_REPORT_FORMAT.get(name) + value;
-        } else {
-            // A CURIE of an extension vocabulary (eubat:StateOfHealth) is expanded with the namespace
-            // declared for its prefix: the JSON-LD @context or the XML xmlns declarations. Without
-            // this the JSON pre-hash keeps the CURIE while an XML document carrying the full IRI (or
-            // another prefix for the same namespace) yields a different hash for the same event.
-            // The namespaces come from the node itself: the comparator formats sort keys through a
-            // detached ContextNode, and sort key and output must expand the same way (rule 12).
+        } else if (expandsAllCuries(currentNode)) {
+            // A CURIE of an extension vocabulary (eubat:StateOfHealth) is expanded with the namespace, expand only when the CBV version asks for it
             value = expandCurie(value, currentNode != null && currentNode.getNamespaces() != null
                     ? currentNode.getNamespaces() : namespaces);
         }
         return name + "=" + value;
+    }
+
+    // CBV 2.1 rule 15 expands every CURIE; CBV 2.0 has no such rule, so the value stays as written
+    private static boolean expandsAllCuries(final ContextNode node) {
+        for (ContextNode n = node; n != null; n = n.getParent()) {
+            // walk up to the event root
+            if (n.cbvBehavior != null) {
+                return n.cbvBehavior.expandAllCuries();
+            }
+        }
+        // no version known: use the default (2.0)
+        return CbvBehavior.DEFAULT.expandAllCuries();
     }
 
     // Expand prefix:local with a declared namespace; absolute URIs and unknown prefixes are kept.

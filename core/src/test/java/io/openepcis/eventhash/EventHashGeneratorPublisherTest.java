@@ -148,11 +148,24 @@ class EventHashGeneratorPublisherTest {
         for (final EventHashGenerator generator : List.of(eventHashGenerator, eventHashGenerator21)) {
             final Map<String, String> xmlOut = firstEvent(generator, "/xml/ExtensionSensorTypeBattery.xml", true);
             final Map<String, String> jsonOut = firstEvent(generator, "/json/ExtensionSensorTypeBattery.json", false);
+            final Map<String, String> xmlIriOut = firstEvent(generator, "/xml/ExtensionSensorTypeBatteryIri.xml", true);
+            final String prehash = xmlOut.get("prehash");
 
-            assertTrue(xmlOut.get("prehash").contains("value=0.000212"), xmlOut.get("prehash"));
-            assertTrue(xmlOut.get("prehash").contains("value=201.9"), xmlOut.get("prehash"));
-            assertEquals(xmlOut.get("prehash"), jsonOut.get("prehash"), xmlOut.get("sha-256"));
+            assertTrue(prehash.contains("value=0.000212"), prehash);
+            assertTrue(prehash.contains("value=201.9"), prehash);
+            assertEquals(prehash, jsonOut.get("prehash"), xmlOut.get("sha-256"));
             assertEquals(xmlOut.get("sha-256"), jsonOut.get("sha-256"));
+
+            if (xmlOut.get("sha-256").endsWith("?ver=CBV2.1")) {
+                // CBV 2.1 rule 15: the CURIE is expanded, so the full-IRI XML hashes the same
+                assertTrue(prehash.contains("type=https://ref.openepcis.org/extensions/eu/battery/InitialCapacity"), prehash);
+                assertEquals(prehash, xmlIriOut.get("prehash"));
+                assertEquals(xmlOut.get("sha-256"), xmlIriOut.get("sha-256"));
+            } else {
+                // CBV 2.0 has no CURIE rule, so the CURIE stays as written
+                assertTrue(prehash.contains("type=eubat:InitialCapacity"), prehash);
+                assertNotEquals(xmlOut.get("sha-256"), xmlIriOut.get("sha-256"));
+            }
         }
     }
 

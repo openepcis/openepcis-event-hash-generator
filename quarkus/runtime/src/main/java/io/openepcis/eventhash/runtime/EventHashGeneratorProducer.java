@@ -16,6 +16,7 @@
 package io.openepcis.eventhash.runtime;
 
 import io.openepcis.constants.CBVVersion;
+import io.openepcis.eventhash.CbvBehavior;
 import io.openepcis.eventhash.EventHashGenerator;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.context.RequestScoped;
@@ -32,8 +33,9 @@ public class EventHashGeneratorProducer {
     @Produces
     @RequestScoped
     public EventHashGenerator createEventHashGenerator() {
-        // Parse to get the correct enum value, defaulting to 2.0 if parsing fails
-        final CBVVersion version = CBVVersion.of(cbvVersion);
+        // Accepts 2.0, 2.1, 2.0.0 or 2.1.0; a wrong setting fails loudly instead of silently using 2.0
+        final CBVVersion version = CbvBehavior.resolve(cbvVersion)
+                .orElseThrow(() -> new IllegalArgumentException("Unsupported openepcis.event-hash.cbv-version '" + cbvVersion + "'"));
         return new EventHashGenerator(version);
     }
 }

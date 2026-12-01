@@ -16,6 +16,7 @@
 package io.openepcis.eventhash.generator.servlet;
 
 import io.openepcis.constants.CBVVersion;
+import io.openepcis.eventhash.CbvBehavior;
 import io.openepcis.eventhash.DocumentWrapperSupport;
 import io.openepcis.eventhash.EventHashGenerator;
 import io.openepcis.model.rest.servlet.ServletSupport;
@@ -24,6 +25,7 @@ import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 
@@ -48,9 +50,11 @@ public class EventHashGeneratorServlets {
 
     // Parse common query parameters (cbvVersion, prehash, beautifyPreHash, hashAlgorithm) into a HashRequest.
     private static HashRequest parseRequest(final HttpServletRequest req) {
-        // Read CBV version (default 2.0.0) and build the generator
-        final String cbvVersion = Optional.ofNullable(req.getParameter("cbvVersion")).orElse(CBVVersion.VERSION_2_0_0.getVersion());
-        final EventHashGenerator generator = new EventHashGenerator(CBVVersion.of(cbvVersion));
+        // Read CBV version (default 2.0) and build the generator; unsupported values give 400
+        final String cbvVersion = req.getParameter("cbvVersion");
+        final CBVVersion version = CbvBehavior.resolve(cbvVersion)
+                .orElseThrow(() -> new BadRequestException("Unsupported cbvVersion '" + cbvVersion + "', use 2.0 or 2.1"));
+        final EventHashGenerator generator = new EventHashGenerator(version);
 
         // Collect the algorithm names that will be returned for each event
         final List<String> hashParameters = new ArrayList<>();

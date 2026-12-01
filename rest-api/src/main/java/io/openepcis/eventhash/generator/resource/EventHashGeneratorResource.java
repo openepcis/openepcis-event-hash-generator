@@ -16,6 +16,7 @@
 package io.openepcis.eventhash.generator.resource;
 
 import io.openepcis.constants.CBVVersion;
+import io.openepcis.eventhash.CbvBehavior;
 import io.openepcis.eventhash.DocumentWrapperSupport;
 import io.openepcis.eventhash.EventHashGenerator;
 import io.openepcis.model.epcis.EPCISDocument;
@@ -25,6 +26,7 @@ import io.openepcis.resources.oas.EPCISExampleOASFilter;
 import io.smallrye.mutiny.Multi;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.context.ManagedExecutor;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
@@ -173,7 +175,7 @@ public class EventHashGeneratorResource {
             @DefaultValue("2.0.0")
             @QueryParam("cbvVersion")
             String cbvVersion) throws IOException {
-        return getMulti(contentType, inputDocumentStream, hashAlgorithm, prehash, beautifyPreHash, cbvVersion);
+        return getMulti(contentType, inputDocumentStream, hashAlgorithm, prehash, beautifyPreHash, resolveCbvVersion(cbvVersion));
     }
 
     @Path("/generate/event-hash/document")
@@ -188,7 +190,8 @@ public class EventHashGeneratorResource {
             @DefaultValue("false") @QueryParam("beautifyPreHash") Boolean beautifyPreHash,
             @DefaultValue("2.0.0") @QueryParam("cbvVersion") String cbvVersion) {
         // Document endpoint, plain-text variant: pass the input stream straight through to getMulti
-        return flattenToText(() -> getMulti(contentType, inputDocumentStream, hashAlgorithm, prehash, beautifyPreHash, cbvVersion));
+        final CBVVersion version = resolveCbvVersion(cbvVersion);
+        return flattenToText(() -> getMulti(contentType, inputDocumentStream, hashAlgorithm, prehash, beautifyPreHash, version));
     }
 
 
@@ -301,7 +304,7 @@ public class EventHashGeneratorResource {
             @DefaultValue("2.0.0")
             @QueryParam("cbvVersion")
             String cbvVersion) throws IOException {
-        return getMulti(contentType, wrapEventsAsDocument(contentType, inputDocumentStream), hashAlgorithm, prehash, beautifyPreHash, cbvVersion);
+        return getMulti(contentType, wrapEventsAsDocument(contentType, inputDocumentStream), hashAlgorithm, prehash, beautifyPreHash, resolveCbvVersion(cbvVersion));
     }
 
     @Path("/generate/event-hash/events")
@@ -316,7 +319,8 @@ public class EventHashGeneratorResource {
             @DefaultValue("false") @QueryParam("beautifyPreHash") Boolean beautifyPreHash,
             @DefaultValue("2.0.0") @QueryParam("cbvVersion") String cbvVersion) {
         // Events endpoint, plain-text variant: wrap JSON input then flatten the resulting Multi to text
-        return flattenToText(() -> getMulti(contentType, wrapEventsAsDocument(contentType, inputDocumentStream), hashAlgorithm, prehash, beautifyPreHash, cbvVersion));
+        final CBVVersion version = resolveCbvVersion(cbvVersion);
+        return flattenToText(() -> getMulti(contentType, wrapEventsAsDocument(contentType, inputDocumentStream), hashAlgorithm, prehash, beautifyPreHash, version));
     }
 
     private Multi<Map<String, String>> getMulti(final String contentType,
@@ -324,12 +328,9 @@ public class EventHashGeneratorResource {
                                                 final String hashAlgorithm,
                                                 final Boolean prehash,
                                                 final Boolean beautifyPreHash,
-                                                final String cbvVersion) throws IOException {
+                                                final CBVVersion targetCbvVersion) throws IOException {
         // List to store the parameters based on the user provided inputs.
         final List<String> hashParameters = new ArrayList<>();
-
-        // Based on CBV version provided set the respective cbv version, default to 2.0.0
-        final CBVVersion targetCbvVersion = CBVVersion.VERSION_2_1_0.equals(CBVVersion.of(cbvVersion)) ? CBVVersion.VERSION_2_1_0 : CBVVersion.VERSION_2_0_0;
 
         final EventHashGenerator eventHashGenerator = new EventHashGenerator(targetCbvVersion);
 
@@ -353,6 +354,13 @@ public class EventHashGeneratorResource {
                         ? eventHashGenerator.fromXml(inputDocumentStream, hashParameters.toArray(String[]::new))
                         : eventHashGenerator.fromJson(inputDocumentStream, hashParameters.toArray(String[]::new))
         ).runSubscriptionOn(managedExecutor);
+    }
+
+    // An unsupported cbvVersion is answered with 400 instead of silently hashing with CBV 2.0
+    private static CBVVersion resolveCbvVersion(final String cbvVersion) {
+        return CbvBehavior.resolve(cbvVersion).orElseThrow(() -> new WebApplicationException(
+                Response.status(Response.Status.BAD_REQUEST).type(MediaType.TEXT_PLAIN)
+                        .entity("Unsupported cbvVersion '" + cbvVersion + "', use 2.0 or 2.1").build()));
     }
 
     // Functional interface so flattenToText() can accept a stream supplier that may throw IOException.

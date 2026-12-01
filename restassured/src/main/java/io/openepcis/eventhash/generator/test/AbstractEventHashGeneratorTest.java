@@ -153,4 +153,16 @@ public abstract class AbstractEventHashGeneratorTest {
               }
             });
   }
+
+  @Test
+  public void unsupportedCbvVersionIsRejected() throws IOException {
+    final URL doc = ResourceFinder.searchResource("2.0", "json", "capture/documents", null).getFirst();
+    final String body = IOUtils.toString(doc.openStream(), StandardCharsets.UTF_8);
+    // Unsupported values are rejected instead of silently hashing with CBV 2.0
+    for (final String version : List.of("2.2", "1.2.2", "abc")) {
+      RestAssured.given().contentType(MediaType.APPLICATION_JSON).accept(ContentType.JSON)
+          .queryParam("cbvVersion", version).body(body).post(documentApi())
+          .then().statusCode(400);
+    }
+  }
 }

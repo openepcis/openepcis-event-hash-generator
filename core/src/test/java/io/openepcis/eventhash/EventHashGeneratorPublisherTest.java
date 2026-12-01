@@ -27,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -169,6 +170,22 @@ class EventHashGeneratorPublisherTest {
                 assertTrue(prehash.contains("type=eubat:InitialCapacity"), prehash);
                 assertNotEquals(xmlOut.get("sha-256"), xmlIriOut.get("sha-256"));
             }
+        }
+    }
+
+    @Test
+    void cbvVersionInputResolves() {
+        // Short, full and CBV-prefixed forms map to the registered version; blank and null give the 2.0 default
+        for (final String in : List.of("2.0", "2.0.0", "2.0.1", "CBV2.0", "cbv 2.0", " 2.0 ", "")) {
+            assertEquals(Optional.of(CBVVersion.VERSION_2_0_0), CbvBehavior.resolve(in), in);
+        }
+        assertEquals(Optional.of(CBVVersion.VERSION_2_0_0), CbvBehavior.resolve(null));
+        for (final String in : List.of("2.1", "2.1.0", "CBV2.1", "cbv2.1.0")) {
+            assertEquals(Optional.of(CBVVersion.VERSION_2_1_0), CbvBehavior.resolve(in), in);
+        }
+        // Unsupported versions and junk are rejected instead of silently becoming 2.0
+        for (final String in : List.of("2.2", "1.2.2", "2", "abc", "2.1.x", "3.0")) {
+            assertTrue(CbvBehavior.resolve(in).isEmpty(), in);
         }
     }
 

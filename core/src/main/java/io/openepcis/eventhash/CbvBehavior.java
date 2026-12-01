@@ -17,8 +17,10 @@
 package io.openepcis.eventhash;
 
 import io.openepcis.constants.CBVVersion;
+import org.apache.commons.lang3.StringUtils;
 
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Encapsulates all CBV-version-specific behaviour used during pre-hash canonicalization and
@@ -60,4 +62,24 @@ public record CbvBehavior(boolean inlineUserExtensions, boolean keepSensorElemen
     public static CbvBehavior of(final CBVVersion version) {
         return REGISTRY.getOrDefault(version, DEFAULT);
     }
+
+    // Resolves user input such as "2.1", "2.1.0" or "CBV2.1"; blank gives the default, anything unsupported is empty
+    public static Optional<CBVVersion> resolve(final String value) {
+        // no value: keep today's 2.0 default
+        if (StringUtils.isBlank(value)) return Optional.of(DEFAULT_VERSION);
+
+        final String version = value.trim().replaceFirst("(?i)^cbv\\s*", ""); // accept "CBV2.1" and "cbv 2.1"
+        if (!version.matches("\\d+\\.\\d+(\\.\\d+)?")) {
+            return Optional.empty(); // junk like "abc" or "2"
+        }
+
+        return REGISTRY.keySet().stream().filter(v -> majorMinor(v.getVersion()).equals(majorMinor(version))).findFirst(); // only registered versions
+    }
+
+    // "2.1.0" and "2.1" both give "2.1"; the patch level never changes hashing
+    private static String majorMinor(final String version) {
+        final String[] parts = version.split("\\.");
+        return parts[0] + "." + parts[1];
+    }
+
 }

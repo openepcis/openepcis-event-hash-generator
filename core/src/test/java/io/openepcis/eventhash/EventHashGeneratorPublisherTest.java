@@ -15,6 +15,8 @@
  */
 package io.openepcis.eventhash;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.openepcis.constants.CBVVersion;
 import io.smallrye.mutiny.Multi;
 import org.junit.jupiter.api.BeforeEach;
@@ -117,6 +119,23 @@ class EventHashGeneratorPublisherTest {
 
         assertEquals("ni:///sha-256;40744f32beff53a4bf5bb5956d465cb52de5bbcc9f131409d8efb903b04d9351?ver=CBV2.0", jsonOut.get("sha-256"));
         assertEquals(xmlOut.get("sha-256"), jsonOut.get("sha-256"));
+    }
+
+    // An empty extension element (<rail:vehicleMasterGIAI/>) and JSON "" keep the same name line, CBV 2.0 and 2.1
+    @Test
+    void emptyExtensionElementHashesLikeEmptyString() throws IOException {
+        for (final EventHashGenerator generator : List.of(eventHashGenerator, eventHashGenerator21)) {
+            final InputStream xmlStream = getClass().getClassLoader().getResourceAsStream("2.0/EPCIS/XML/Capture/Events/TransactionEvent.xml");
+            final InputStream jsonStream = getClass().getClassLoader().getResourceAsStream("2.0/EPCIS/JSON/Capture/Events/TransactionEvent.json");
+            final Map<String, String> xml = generator.fromXml(xmlStream, "prehash", "sha-256").subscribe().asStream().toList().get(0);
+            // fromJson finds events only inside a document, so the bare event is read as one node
+            final ObjectNode event = (ObjectNode) new ObjectMapper().readTree(jsonStream);
+            final Map<String, String> json = generator.fromObjectNode(event, "prehash", "sha-256").subscribe().asStream().toList().get(0);
+
+            assertTrue(xml.get("prehash").contains("{urn:gs1:epcisapp:rail:}vehicleMasterGIAI\n"), xml.get("prehash"));
+            assertEquals(json.get("prehash"), xml.get("prehash"));
+            assertEquals(json.get("sha-256"), xml.get("sha-256"));
+        }
     }
 
     @Test

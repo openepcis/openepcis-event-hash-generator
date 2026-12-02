@@ -229,7 +229,9 @@ public class SaxHandler extends DefaultHandler {
 
     // Default leaf: set value on the current node, add filtered attributes, walk back up.
     private void recordPlainLeaf(final String value) {
-        currentNode.setValue(value);
+        // An empty user extension (<ex:a/>) keeps its name like JSON "" does, so both formats hash the same
+        currentNode.setValue(value == null && isEmptyUserExtension() ? "" : value);
+
         if (MapUtils.isNotEmpty(currentAttributes)) {
             currentAttributes.entrySet().stream()
                     .filter(attr -> !attr.getKey().startsWith("xsi:") && !attr.getValue().startsWith("xsd:"))
@@ -238,6 +240,15 @@ public class SaxHandler extends DefaultHandler {
 
         // Walk back up to the parent so the next sibling element starts at the correct tree level.
         currentNode = currentNode.parent;
+    }
+
+    // True for a namespaced element (ex:a) with no text, no attributes and no children that is not a standard EPCIS field.
+    private boolean isEmptyUserExtension() {
+        return currentNode.getName() != null
+                && currentNode.getName().contains(":")
+                && currentNode.children.isEmpty()
+                && MapUtils.isEmpty(currentAttributes)
+                && !TemplateNodeMap.isEpcisField(currentNode);
     }
 
     // Emit the just-built event tree to the downstream Multi and discard the reference so the next event starts fresh.

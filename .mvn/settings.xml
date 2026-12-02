@@ -31,4 +31,37 @@
             <password>${env.GITLAB_MAVEN_TOKEN}</password>
         </server>
     </servers>
+    <profiles>
+        <!-- Download the 999-SNAPSHOT jars from GitLab, where test-resources and the BOM publish -->
+        <profile>
+            <id>gitlab-maven</id>
+            <activation>
+                <activeByDefault>true</activeByDefault>
+            </activation>
+            <repositories>
+                <repository>
+                    <id>gitlab-maven</id>
+                    <url>https://code.company-group.com/api/v4/projects/79/packages/maven</url>
+                    <releases>
+                        <enabled>true</enabled>
+                    </releases>
+                    <snapshots>
+                        <enabled>true</enabled>
+                    </snapshots>
+                </repository>
+            </repositories>
+            <pluginRepositories>
+                <pluginRepository>
+                    <id>gitlab-maven</id>
+                    <url>https://code.company-group.com/api/v4/projects/79/packages/maven</url>
+                    <releases>
+                        <enabled>true</enabled>
+                    </releases>
+                    <snapshots>
+                        <enabled>true</enabled>
+                    </snapshots>
+                </pluginRepository>
+            </pluginRepositories>
+        </profile>
+    </profiles>
 </settings>

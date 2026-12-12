@@ -1,6 +1,7 @@
 package io.openepcis.eventhash.util;
 
 import io.openepcis.constants.EPCIS;
+import io.openepcis.eventhash.constant.ConstantEventHashInfo;
 import io.openepcis.identifiers.converter.util.ConverterUtil;
 import org.apache.commons.lang3.StringUtils;
 
@@ -36,6 +37,9 @@ public final class PreHashStringGeneratorUtil {
      * URN instance identifier to constrained canonical Digital Link (query string stripped, CBV rule 18-II).
      */
     public static String toUri(final String v) {
+        if (ConstantEventHashInfo.EPC_URN_WITHOUT_DIGITAL_LINK.stream().anyMatch(v::startsWith)) {
+            return v;
+        }
         return stripQueryParameters(ConverterUtil.toURI(v));
     }
 

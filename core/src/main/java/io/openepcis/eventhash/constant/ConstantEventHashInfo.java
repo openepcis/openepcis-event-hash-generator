@@ -140,6 +140,12 @@ public class ConstantEventHashInfo {
                             + EPCIS.SENSOR_ELEMENT_LIST);
     /** Wrappers the event hash leaves out of XML: their children belong to their parent. */
     public static final List<String> XML_EXTENSION_WRAPPERS = List.of(EPCIS.EXTENSION, EPCIS.BASE_EXTENSION);
+    /**
+     * EPC pure identity URIs (TDS section 6.3, allowed by CBV 2.0 section 8.1.1) of schemes without a GS1
+     * Digital Link: they enter the event hash as captured, as in the GS1 reference implementation.
+     */
+    public static final List<String> EPC_URN_WITHOUT_DIGITAL_LINK = List.of(
+            "urn:epc:id:gid:", "urn:epc:id:usdod:", "urn:epc:id:adi:", "urn:epc:id:bic:", "urn:epc:id:imovn:");
     /** Start of the EPCIS XML schema namespaces, urn:epcglobal:epcis:xsd:1 and :2. */
     public static final String EPCIS_XML_NAMESPACE_PREFIX = "urn:epcglobal:epcis:";
     public static final List<String> USER_EXTENSION_WRAPPER =

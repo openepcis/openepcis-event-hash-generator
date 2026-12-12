@@ -140,6 +140,8 @@ public class ConstantEventHashInfo {
                             + EPCIS.SENSOR_ELEMENT_LIST);
     /** Wrappers the event hash leaves out of XML: their children belong to their parent. */
     public static final List<String> XML_EXTENSION_WRAPPERS = List.of(EPCIS.EXTENSION, EPCIS.BASE_EXTENSION);
+    /** Start of the EPCIS XML schema namespaces, urn:epcglobal:epcis:xsd:1 and :2. */
+    public static final String EPCIS_XML_NAMESPACE_PREFIX = "urn:epcglobal:epcis:";
     public static final List<String> USER_EXTENSION_WRAPPER =
             List.of(EPCIS.SENSOR_ELEMENT_LIST, EPCIS.SENSOR_ELEMENT);
 

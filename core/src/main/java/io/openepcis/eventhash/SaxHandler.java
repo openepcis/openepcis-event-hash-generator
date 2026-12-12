@@ -29,11 +29,13 @@ import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.Map;
+import javax.xml.XMLConstants;
 
 public class SaxHandler extends DefaultHandler {
     // Variables needed to store the required information during the parsing of the XML document for every EPCIS event.
     private final Deque<String> path = new ArrayDeque<>();                          // current XML element stack
     private final Deque<Integer> wrapperDepths = new ArrayDeque<>();                // path depths of open extension wrappers
+    private final Deque<String> defaultNamespaces = new ArrayDeque<>();             // default namespace in scope, one per open element
     private final StringBuilder currentValue = new StringBuilder();                 // accumulator for #characters callbacks
     private ContextNode currentNode = null;                                         // walking pointer into the tree
     private ContextNode rootNode = null;                                            // per-event root; reset to null after emit
@@ -61,6 +63,8 @@ public class SaxHandler extends DefaultHandler {
     public void startElement(final String uri, final String localName, final String qName, final Attributes attributes) {
         // Track the open-element stack regardless of whether we record this path
         path.push(qName);
+        final String declared = attributes.getValue(XMLConstants.XMLNS_ATTRIBUTE);
+        defaultNamespaces.push(declared != null ? declared.trim() : defaultNamespaces.isEmpty() ? "" : defaultNamespaces.peek());
 
         // Skip excluded paths (errorDeclaration, recordTime, etc.) entirely — no state update
         if (isExcludePath()) return;
@@ -100,14 +104,14 @@ public class SaxHandler extends DefaultHandler {
     public void endElement(final String uri, final String localName, final String qName) {
         // Excluded path: pop the stack and exit — no tree mutation, no state reset of currentValue/attributes
         if (isExcludePath()) {
-            path.pop();
+            popPath();
             return;
         }
 
         if (!wrapperDepths.isEmpty() && wrapperDepths.peek() == path.size()) {
             wrapperDepths.pop();
             resetPerElementState();
-            path.pop();
+            popPath();
             return;
         }
 
@@ -123,7 +127,12 @@ public class SaxHandler extends DefaultHandler {
 
         // Per-element cleanup so the next sibling/child starts with a clean slate
         resetPerElementState();
+        popPath();
+    }
+
+    private void popPath() {
         path.pop();
+        defaultNamespaces.pop();
     }
 
     @Override
@@ -191,11 +200,19 @@ public class SaxHandler extends DefaultHandler {
 
     // True for an unprefixed extension wrapper inside an event (EPCIS 1.x and 2.0 XML)
     // Only the standard wrappers of the event: an <extension> inside a user extension is data, a key
-    // of that extension in the JSON form.
+    // of that extension in the JSON form, and so is an <extension> in a default namespace of a user
+    // (<extension xmlns="http://example.com/">), which only the name of a standard wrapper shares.
     private boolean isExtensionWrapper(final String qName) {
         return rootNode != null
                 && ConstantEventHashInfo.XML_EXTENSION_WRAPPERS.contains(qName)
+                && isEpcisNamespace(defaultNamespaces.peek())
                 && !isWithinUserExtension(currentNode);
+    }
+
+    // Unqualified, or one of the EPCIS XML schema namespaces
+    private static boolean isEpcisNamespace(final String namespace) {
+        return namespace == null || namespace.isEmpty()
+                || namespace.startsWith(ConstantEventHashInfo.EPCIS_XML_NAMESPACE_PREFIX);
     }
 
     // True when qName is one of the EPCIS event element names (ObjectEvent, AggregationEvent, …).

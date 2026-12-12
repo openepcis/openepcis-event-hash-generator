@@ -71,7 +71,7 @@ class XmlExtensionWrapperTest {
     final Map<String, String> plain = hash(EVENT_START + USER_EXTENSIONS + EVENT_END, true);
     final Map<String, String> json = hash(JSON, false);
 
-    assertFalse(wrapped.get("prehash").contains("\\nextension"), wrapped.get("prehash"));
+    assertFalse(wrapped.get("prehash").contains("\nextension"), wrapped.get("prehash"));
     // an empty element inside a user extension keeps its name line, as JSON "" does
     assertTrue(wrapped.get("prehash").contains("futureExtension"), wrapped.get("prehash"));
     assertEquals(plain.get("prehash"), wrapped.get("prehash"));
@@ -99,5 +99,47 @@ class XmlExtensionWrapperTest {
     final Map<String, String> onWrapper = hash(EVENT_START.replace(" xmlns:example=\"http://ns.example.com/epcis\"", "")
         + "<extension xmlns:example=\"http://ns.example.com/epcis\">" + USER_EXTENSIONS + "</extension>" + EVENT_END, true);
     assertEquals(hash(JSON, false).get("prehash"), onWrapper.get("prehash"));
+  }
+
+  @Test
+  @DisplayName("Empty elements inside a user extension keep their name line, as in the GS1 reference")
+  void emptyElementsInsideAUserExtension() throws Exception {
+    final Map<String, String> xml = hash(EVENT_START + "<example:a><b>x</b><c/><d><e/></d></example:a>" + EVENT_END, true);
+    final Map<String, String> json = hash(JSON.replace(
+        "\"example:extension\":{\"moreExtensions\":{\"tag1\":\"1\"},\"futureExtension\":\"\"},\"example:myField\":\"value\"",
+        "\"example:a\":{\"b\":\"x\",\"c\":\"\",\"d\":{\"e\":\"\"}}"), false);
+
+    // pre-hash of the GS1 reference implementation (epcis-event-hash-generator, Python) for this event
+    final String reference = String.join("\n",
+        "eventType=ObjectEvent", "eventTime=2013-06-08T14:58:56.591Z", "eventTimeZoneOffset=+02:00",
+        "epcList", "epc=https://id.gs1.org/01/10614141073464/21/2017", "action=OBSERVE",
+        "{http://ns.example.com/epcis}a", "b=x", "c", "d", "e");
+    assertEquals(reference, xml.get("prehash"));
+    assertEquals(json.get("prehash"), xml.get("prehash"));
+  }
+
+  @Test
+  @DisplayName("An <extension> in a user's default namespace is data, the name only matches the wrapper")
+  void extensionInAUserDefaultNamespaceIsData() throws Exception {
+    final Map<String, String> foreign =
+        hash(EVENT_START + "<extension xmlns=\"http://ns.other.com/x\"><lot>1</lot></extension>" + EVENT_END, true);
+    final Map<String, String> unwrapped = hash(EVENT_START + "<lot>1</lot>" + EVENT_END, true);
+    final Map<String, String> epcisDefault = hash(EVENT_START + "<extension xmlns=\"urn:epcglobal:epcis:xsd:2\">"
+        + USER_EXTENSIONS + "</extension>" + EVENT_END, true);
+
+    assertTrue(foreign.get("prehash").contains("extension"), foreign.get("prehash"));
+    assertTrue(foreign.get("prehash").contains("lot=1"), foreign.get("prehash"));
+    assertFalse(foreign.get("prehash").equals(unwrapped.get("prehash")));
+    // the EPCIS namespace as default is still the standard wrapper
+    assertEquals(hash(JSON, false).get("prehash"), epcisDefault.get("prehash"));
+  }
+
+  @Test
+  @DisplayName("A default namespace ends with its element: a later <extension> is a wrapper again")
+  void defaultNamespaceScopeEnds() throws Exception {
+    final Map<String, String> xml = hash(EVENT_START + "<x xmlns=\"http://ns.other.com/x\"><y>1</y></x>"
+        + "<extension>" + USER_EXTENSIONS + "</extension>" + EVENT_END, true);
+    assertFalse(xml.get("prehash").contains("\nextension"), xml.get("prehash"));
+    assertTrue(xml.get("prehash").contains("futureExtension"), xml.get("prehash"));
   }
 }

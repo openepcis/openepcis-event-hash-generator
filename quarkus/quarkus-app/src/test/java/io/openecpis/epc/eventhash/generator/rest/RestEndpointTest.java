@@ -15,6 +15,8 @@
  */
 package io.openecpis.epc.eventhash.generator.rest;
 
+import io.openepcis.model.rest.exception.EpcisProblemTypes;
+import io.openepcis.model.rest.exception.RESTExceptionMessages;
 import static io.restassured.RestAssured.given;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -117,7 +119,9 @@ public class RestEndpointTest {
             .post(documentEventHashAPI());
 
     assertEquals(415, xmlResponse.statusCode());
-    assertEquals("JsonParseException", xmlResponse.jsonPath().get("type"));
+    assertEquals(
+        RESTExceptionMessages.EPCIS_EXCEPTIONS + EpcisProblemTypes.UNSUPPORTED_MEDIA_TYPE_EXCEPTION,
+        xmlResponse.jsonPath().get("type"));
   }
 
   // Status code test for XML input

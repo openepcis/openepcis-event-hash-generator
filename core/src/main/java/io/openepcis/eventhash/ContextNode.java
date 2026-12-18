@@ -278,6 +278,14 @@ public class ContextNode {
             return null;
         }
 
+        // CBV 2.1 rule 15: a CURIE in an IRI field becomes its full URI; in XML xmlns-declared prefix counts as a CURIE prefix, so XML and JSON hash alike
+        if (value != null && expandsAllCuries(currentNode) && CURIE_IRI_FIELDS.contains(name)) {
+            final String expanded = expandCurie(value, RULE_15_PREFIXES, currentNode != null && currentNode.getNamespaces() != null ? currentNode.getNamespaces() : namespaces);
+            if (!expanded.equals(value)) {
+                return epcisFieldFormatter(name, expanded, currentNode);
+            }
+        }
+
         // For fields with name and value convert them to required WebURI format and suffix string if required during pre-hash creation.
         if (EPC_LISTS.contains(name)) {
             // if instance identifiers are in URN format then change it to WebURI format
@@ -389,11 +397,17 @@ public class ContextNode {
 
     // Expand prefix:local with a declared namespace; absolute URIs and unknown prefixes are kept.
     private static String expandCurie(final String value, final Map<String, String> ns) {
+        return expandCurie(value, Map.of(), ns);
+    }
+
+    // Same, but the fixed prefixes (gs1, cbv, epcis of CBV 2.1 rule 15) win over the document's own declarations.
+    private static String expandCurie(final String value, final Map<String, String> fixed, final Map<String, String> ns) {
         final int colon = value.indexOf(':');
-        if (colon <= 0 || ns == null || value.startsWith("//", colon + 1)) {
+        if (colon <= 0 || value.startsWith("//", colon + 1)) {
             return value;
         }
-        final String namespace = ns.get(value.substring(0, colon));
+        final String prefix = value.substring(0, colon);
+        final String namespace = fixed.containsKey(prefix) ? fixed.get(prefix) : ns == null ? null : ns.get(prefix);
         return namespace == null ? value : namespace + value.substring(colon + 1);
     }
 

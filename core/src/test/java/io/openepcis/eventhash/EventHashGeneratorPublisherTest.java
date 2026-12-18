@@ -206,6 +206,33 @@ class EventHashGeneratorPublisherTest {
         }
     }
 
+    @Test
+    void curieInIriFieldsIsExpandedOnlyForCbv21() throws IOException {
+        // CBV 2.1 rule 15 expands a declared CURIE in every IRI field; undeclared prefixes and text values stay; CBV 2.0 expands nothing new
+        final String xml = "/2.0/EPCIS/XML/Capture/Documents/CurieInIriFields.xml";
+        final String json = "/2.0/EPCIS/JSON/Capture/Documents/CurieInIriFields.json";
+        final Map<String, String> xml21 = firstEvent(eventHashGenerator21, xml, true);
+        final Map<String, String> json21 = firstEvent(eventHashGenerator21, json, false);
+        final String prehash = xml21.get("prehash");
+
+        assertTrue(prehash.contains("bizStep=https://ns.example.com/epcis/checking"), prehash);
+        assertTrue(prehash.contains("type=https://ref.gs1.org/cbv/my_own_party"), prehash);
+        assertTrue(prehash.contains("id=https://ns.example.com/epcis/dock1"), prehash);
+        assertTrue(prehash.contains("bizTransaction=https://ns.example.com/epcis/po1"), prehash);
+        assertTrue(prehash.contains("source=https://ns.example.com/epcis/party1"), prehash);
+        assertTrue(prehash.contains("deviceID=https://ns.example.com/epcis/dev1"), prehash);
+        assertTrue(prehash.contains("id=geo:42.698334,23.319941"), prehash);
+        assertTrue(prehash.contains("{https://ns.example.com/epcis/}status=gs1:Active"), prehash);
+        assertEquals(xml21.get("prehash"), json21.get("prehash"));
+        assertEquals(xml21.get("sha-256"), json21.get("sha-256"));
+
+        final Map<String, String> xml20 = firstEvent(eventHashGenerator, xml, true);
+        final Map<String, String> json20 = firstEvent(eventHashGenerator, json, false);
+        assertTrue(xml20.get("prehash").contains("bizStep=example:checking"), xml20.get("prehash"));
+        assertTrue(xml20.get("prehash").contains("source=example:party1"), xml20.get("prehash"));
+        assertEquals(xml20.get("sha-256"), json20.get("sha-256"));
+    }
+
     // Hashes a test resource and returns its only event (pre-hash string plus sha-256)
     private Map<String, String> firstEvent(final EventHashGenerator generator, final String resource, final boolean xml) throws IOException {
         final InputStream stream = getClass().getResourceAsStream(resource);

@@ -33,7 +33,7 @@ import java.util.Optional;
  *                              in a separate pass at the end (false in CBV 2.0).
  * @param keepSensorElementList whether the {@code sensorElementList} wrapper tag is included
  *                              in the pre-hash output (true in CBV 2.1, false in CBV 2.0).
- * @param expandAllCuries       whether any CURIE in a sensorReport type/exception/component is expanded (CBV 2.1 rule 15).
+ * @param expandAllCuries       whether a CURIE in a field the EPCIS context types as an IRI is expanded (CBV 2.1 rule 1
  * @param hashUriSuffix         suffix appended to the hash-id URI, e.g. "?ver=CBV2.1".
  */
 public record CbvBehavior(boolean inlineUserExtensions, boolean keepSensorElementList, boolean expandAllCuries, String hashUriSuffix) {

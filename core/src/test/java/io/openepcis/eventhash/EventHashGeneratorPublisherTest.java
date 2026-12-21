@@ -254,6 +254,21 @@ class EventHashGeneratorPublisherTest {
         assertTrue(firstEvent(eventHashGenerator, resource, false).get("prehash").contains("regulationType=DEFORESTATION_REGULATION"));
     }
 
+    @Test
+    void masterDataAvailableForGs1NamesHashBare() throws IOException {
+        // gs1:x, https://ref.gs1.org/voc/x and bare x are one GS1 Web Vocabulary term, so CBV 2.1 hashes all three like the bare example
+        final String resource = "/2.1/EPCIS/JSON/Capture/Documents/ObjectEvent_with_masterDataAvailableFor_cbv21_example.json";
+        final String expected = firstEvent(eventHashGenerator21, resource, false).get("sha-256");
+
+        final ObjectNode event = (ObjectNode) new ObjectMapper().readTree(getClass().getResourceAsStream(resource)).at("/epcisBody/eventList/0");
+        event.set("gs1:masterDataAvailableFor", event.remove("masterDataAvailableFor"));
+        final ObjectNode regulation = (ObjectNode) event.at("/gs1:masterDataAvailableFor/0/regulatoryInformation/0");
+        regulation.set("gs1:regulationType", regulation.remove("regulationType"));
+        regulation.set("https://ref.gs1.org/voc/regulatoryAct", regulation.remove("regulatoryAct"));
+
+        assertEquals(expected, eventHashGenerator21.fromObjectNode(event, "prehash", "sha-256").subscribe().asStream().toList().getFirst().get("sha-256"));
+    }
+
     // Hashes a test resource and returns its only event (pre-hash string plus sha-256)
     private Map<String, String> firstEvent(final EventHashGenerator generator, final String resource, final boolean xml) throws IOException {
         final InputStream stream = getClass().getResourceAsStream(resource);

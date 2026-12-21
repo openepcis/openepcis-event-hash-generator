@@ -387,14 +387,17 @@ public class ContextNode {
         return name + "=" + value;
     }
 
-    // CBV 2.1 step 25: inside masterDataAvailableFor, @id/@type become id/type and IRI values become full URIs (CURIE or bare GS1 code)
+    // CBV 2.1 step 25: inside masterDataAvailableFor, GS1 names are bare, @id/@type become id/type and IRI values become full URIs
     private void normaliseMasterData(final boolean inside) {
-        final boolean inMasterData = inside || (name != null && EPCIS.MASTER_DATA_AVAILABLE_FOR_NAMES.contains(name));
-        children.forEach(child -> child.normaliseMasterData(inMasterData));
+        final boolean block = !inside && name != null && EPCIS.MASTER_DATA_AVAILABLE_FOR.equals(gs1Term(name));
+        children.forEach(child -> child.normaliseMasterData(inside || block));
 
-        if (!inside || name == null) {
-            return; // outside the block, or the block key itself, stays as written
+        if (!(inside || block) || name == null) {
+            return; // outside the block nothing changes
         }
+
+        // gs1:x, https://ref.gs1.org/voc/x and bare x are the same GS1 Web Vocabulary term, hashed bare
+        name = gs1Term(name);
 
         if (name.equals(EPCIS.AT_ID) || name.equals(EPCIS.AT_TYPE)) {
             name = name.substring(1);
@@ -403,6 +406,12 @@ public class ContextNode {
         if (value != null && (name.equals(EPCIS.ID) || Gs1WebVocabulary.get().isIri(name))) {
             value = Gs1WebVocabulary.get().code(name, expandCurie(value, RULE_15_PREFIXES, namespaces));
         }
+    }
+
+    // The bare name of a GS1 Web Vocabulary term written as gs1: CURIE or full URI; any other name unchanged
+    private String gs1Term(final String key) {
+        final String expanded = expandCurie(key, RULE_15_PREFIXES, namespaces);
+        return expanded.startsWith(EPCIS.GS1_VOC_DOMAIN) ? expanded.substring(EPCIS.GS1_VOC_DOMAIN.length()) : key;
     }
 
     // CBV 2.1 rule 15 expands every CURIE; CBV 2.0 has no such rule, so the value stays as written

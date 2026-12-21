@@ -182,6 +182,10 @@ public class ContextNode {
         final CbvBehavior behavior = CbvBehavior.of(cbvVersion);
         this.cbvBehavior = behavior; // remembered on the event root so sensor fields can read it
 
+        if (behavior.normaliseMasterData()) {
+            normaliseMasterData(false);
+        }
+
         if (behavior.inlineUserExtensions()) {
             // Inline behaviour (CBV 2.1+): user extensions are emitted alongside their standard fields.
             return epcisFieldsPreHashBuilder(behavior).trim();
@@ -381,6 +385,24 @@ public class ContextNode {
                     ? currentNode.getNamespaces() : namespaces);
         }
         return name + "=" + value;
+    }
+
+    // CBV 2.1 step 25: inside masterDataAvailableFor, @id/@type become id/type and IRI values become full URIs (CURIE or bare GS1 code)
+    private void normaliseMasterData(final boolean inside) {
+        final boolean inMasterData = inside || (name != null && EPCIS.MASTER_DATA_AVAILABLE_FOR_NAMES.contains(name));
+        children.forEach(child -> child.normaliseMasterData(inMasterData));
+
+        if (!inside || name == null) {
+            return; // outside the block, or the block key itself, stays as written
+        }
+
+        if (name.equals(EPCIS.AT_ID) || name.equals(EPCIS.AT_TYPE)) {
+            name = name.substring(1);
+        }
+
+        if (value != null && (name.equals(EPCIS.ID) || Gs1WebVocabulary.get().isIri(name))) {
+            value = Gs1WebVocabulary.get().code(name, expandCurie(value, RULE_15_PREFIXES, namespaces));
+        }
     }
 
     // CBV 2.1 rule 15 expands every CURIE; CBV 2.0 has no such rule, so the value stays as written

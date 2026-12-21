@@ -233,6 +233,27 @@ class EventHashGeneratorPublisherTest {
         assertEquals(xml20.get("sha-256"), json20.get("sha-256"));
     }
 
+    @Test
+    void masterDataAvailableForFollowsCbv21Step25() throws IOException {
+        // CBV 2.1 step 25 example confirmed by GS1: names stay bare, GS1 code values become full URIs
+        final String resource = "/2.1/EPCIS/JSON/Capture/Documents/ObjectEvent_with_masterDataAvailableFor_cbv21_example.json";
+        final Map<String, String> v21 = firstEvent(eventHashGenerator21, resource, false);
+        assertEquals("ni:///sha-256;8ce718bf694eb378d31981d2f3fb318c5d7aefc473cf02900ffa27c995b7fb85?ver=CBV2.1", v21.get("sha-256"), v21.get("prehash"));
+
+        // @id instead of id, and the code written as a gs1: CURIE or as its full URI, give the same hash
+        final ObjectNode event = (ObjectNode) new ObjectMapper().readTree(getClass().getResourceAsStream(resource)).at("/epcisBody/eventList/0");
+        final ObjectNode block = (ObjectNode) event.at("/masterDataAvailableFor/0");
+        final ObjectNode regulation = (ObjectNode) block.at("/regulatoryInformation/0");
+        block.set("@id", block.remove("id"));
+        regulation.put("regulationType", "gs1:RegulationTypeCode-DEFORESTATION_REGULATION");
+        assertEquals(v21.get("sha-256"), eventHashGenerator21.fromObjectNode(event, "prehash", "sha-256").subscribe().asStream().toList().getFirst().get("sha-256"));
+        regulation.put("regulationType", "https://ref.gs1.org/voc/RegulationTypeCode-DEFORESTATION_REGULATION");
+        assertEquals(v21.get("sha-256"), eventHashGenerator21.fromObjectNode(event, "prehash", "sha-256").subscribe().asStream().toList().getFirst().get("sha-256"));
+
+        // CBV 2.0 has no step 25: the code value stays as written
+        assertTrue(firstEvent(eventHashGenerator, resource, false).get("prehash").contains("regulationType=DEFORESTATION_REGULATION"));
+    }
+
     // Hashes a test resource and returns its only event (pre-hash string plus sha-256)
     private Map<String, String> firstEvent(final EventHashGenerator generator, final String resource, final boolean xml) throws IOException {
         final InputStream stream = getClass().getResourceAsStream(resource);

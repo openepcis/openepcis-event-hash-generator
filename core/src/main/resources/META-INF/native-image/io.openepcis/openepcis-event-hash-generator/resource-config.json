@@ -1,0 +1,7 @@
+{
+  "resources": {
+    "includes": [
+      { "pattern": "\\Qgs1/GS1-WebVoc-context.jsonld\\E" }
+    ]
+  }
+}

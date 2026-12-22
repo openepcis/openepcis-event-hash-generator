@@ -71,6 +71,25 @@ public abstract class AbstractEventHashGeneratorTest {
   }
 
   @Test
+  public void textXmlIsReadAsXml() {
+    // text/xml must give the same hashes as application/xml, on both endpoints
+    Stream.of(
+            List.of(documentApi(), "2.0/EPCIS/XML/Capture/Documents/AggregationEvent.xml"),
+            List.of(eventsApi(), "2.0/EPCIS/XML/Capture/Events/AggregationEvent.xml"))
+        .forEach(
+            call -> {
+              final String expected =
+                  RestAssured.given().contentType(MediaType.APPLICATION_XML).accept(MediaType.APPLICATION_JSON)
+                      .body(Commons.getInputStream(call.get(1))).post(call.get(0))
+                      .then().statusCode(200).extract().asString();
+              RestAssured.given().contentType(MediaType.TEXT_XML).accept(MediaType.APPLICATION_JSON)
+                  .body(Commons.getInputStream(call.get(1))).post(call.get(0))
+                  .then().statusCode(200)
+                  .body(Matchers.equalTo(expected), Matchers.containsString("ni:///"));
+            });
+  }
+
+  @Test
   public void hashGeneratorDocumentComparisonTest() {
     List<URL> jsonCaptureFiles =
         ResourceFinder.searchResource("2.0", "json", "capture/documents", null);

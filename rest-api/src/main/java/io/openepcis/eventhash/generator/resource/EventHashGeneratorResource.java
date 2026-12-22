@@ -16,6 +16,7 @@
 package io.openepcis.eventhash.generator.resource;
 
 import io.openepcis.constants.CBVVersion;
+import io.openepcis.constants.EPCIS;
 import io.openepcis.eventhash.CbvBehavior;
 import io.openepcis.eventhash.DocumentWrapperSupport;
 import io.openepcis.eventhash.EventHashGenerator;
@@ -183,7 +184,7 @@ public class EventHashGeneratorResource {
     }
 
     @Path("/generate/event-hash/document")
-    @Consumes({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
+    @Consumes({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML, MediaType.TEXT_XML})
     @Produces({MediaType.TEXT_PLAIN})
     @POST
     public Multi<String> generateHashIdText(
@@ -354,7 +355,8 @@ public class EventHashGeneratorResource {
         hashParameters.add(hashAlgorithm != null && !hashAlgorithm.isEmpty() ? hashAlgorithm : SHA_256);
 
         return (
-                contentType.contains("application/xml")
+                // application/xml and text/xml both go to the XML parser
+                isXml(contentType)
                         ? eventHashGenerator.fromXml(inputDocumentStream, hashParameters.toArray(String[]::new))
                         : eventHashGenerator.fromJson(inputDocumentStream, hashParameters.toArray(String[]::new))
         ).runSubscriptionOn(managedExecutor);
@@ -397,6 +399,13 @@ public class EventHashGeneratorResource {
 
     // Wrap a bare events stream into an EPCIS document envelope for JSON input; pass XML through unchanged.
     private InputStream wrapEventsAsDocument(final String contentType, final InputStream stream) throws IOException {
-        return contentType.contains("application/xml") ? stream : documentWrapperSupport.generateJsonDocumentWrapper(stream);
+        // XML events pass through; only JSON events get wrapped into a document
+        return isXml(contentType) ? stream : documentWrapperSupport.generateJsonDocumentWrapper(stream);
+    }
+
+    // application/xml and text/xml (with or without charset) are both XML
+    private static boolean isXml(final String contentType){
+        // the subtype is "xml" for both; MediaType.valueOf drops a "; charset=..." part
+        return MediaType.valueOf(contentType).getSubtype().endsWith(EPCIS.XML_FORMAT);
     }
 }

@@ -30,6 +30,8 @@ import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 
+import io.openepcis.eventhash.exception.EventHashException;
+import jakarta.ws.rs.BadRequestException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
@@ -100,7 +102,7 @@ public class EventHashGeneratorServlets {
             resp.setContentType(MediaType.APPLICATION_JSON);
 
             // Branch on incoming format; JSON path uses the endpoint-specific input transformer
-            final Multi<Map<String, String>> hashes = contentType.get().contains("application/xml")
+            final Multi<Map<String, String>> hashes = MediaType.valueOf(contentType.get()).getSubtype().endsWith("xml")
                     ? hashRequest.generator.fromXml(req.getInputStream(), hashRequest.hashParameters)
                     : hashRequest.generator.fromJson(jsonInputTransformer.transform(req.getInputStream()), hashRequest.hashParameters);
             // Jackson cannot write a Multi (it gives "{}"), so wait for the hashes, at most REQUEST_TIMEOUT, and write them as a list
@@ -121,8 +123,8 @@ public class EventHashGeneratorServlets {
 
         @Override
         protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws IOException {
-            // Document endpoint: caller sends a complete EPCIS document; pass JSON stream straight through.
-            dispatch(req, resp, servletSupport, List.of(MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML), in -> in);
+            // accept text/xml too, like the events servlet
+            dispatch(req, resp, servletSupport, List.of(MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML, MediaType.TEXT_XML), in -> in);
         }
     }
 
@@ -137,7 +139,13 @@ public class EventHashGeneratorServlets {
         @Override
         protected void doPost(final HttpServletRequest req, final HttpServletResponse resp) throws IOException {
             // Events endpoint: caller sends bare events; wrap them in a synthetic document for the JSON parser.
-            dispatch(req, resp, servletSupport, List.of(MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML, MediaType.TEXT_XML), documentWrapperSupport::generateJsonDocumentWrapper);
+            dispatch(req, resp, servletSupport, List.of(MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML, MediaType.TEXT_XML), in -> {
+                try {
+                    return documentWrapperSupport.generateJsonDocumentWrapper(in);
+                } catch (EventHashException e) {
+                    throw new BadRequestException(e.getMessage(), e);
+                }
+            });
         }
     }
 }

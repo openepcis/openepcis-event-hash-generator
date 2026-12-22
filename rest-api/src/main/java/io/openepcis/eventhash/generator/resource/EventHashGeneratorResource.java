@@ -16,9 +16,11 @@
 package io.openepcis.eventhash.generator.resource;
 
 import io.openepcis.constants.CBVVersion;
+import io.openepcis.constants.EPCIS;
 import io.openepcis.eventhash.CbvBehavior;
 import io.openepcis.eventhash.DocumentWrapperSupport;
 import io.openepcis.eventhash.EventHashGenerator;
+import io.openepcis.eventhash.exception.EventHashException;
 import io.openepcis.model.epcis.EPCISDocument;
 import io.openepcis.model.epcis.EPCISEvent;
 import io.openepcis.model.rest.ProblemResponseBody;
@@ -30,6 +32,7 @@ import jakarta.ws.rs.core.Response;
 import org.eclipse.microprofile.context.ManagedExecutor;
 import org.eclipse.microprofile.openapi.annotations.Operation;
 import org.eclipse.microprofile.openapi.annotations.enums.SchemaType;
+import org.eclipse.microprofile.config.inject.ConfigProperty;
 import org.eclipse.microprofile.openapi.annotations.media.Content;
 import org.eclipse.microprofile.openapi.annotations.media.ExampleObject;
 import org.eclipse.microprofile.openapi.annotations.media.Schema;
@@ -54,11 +57,14 @@ public class EventHashGeneratorResource {
     private static final String SHA_256 = "sha-256";
     private final ManagedExecutor managedExecutor;
     private final DocumentWrapperSupport documentWrapperSupport;
+    private final String defaultCbvVersion;
 
     public EventHashGeneratorResource(final ManagedExecutor managedExecutor,
-            final DocumentWrapperSupport documentWrapperSupport) {
+            final DocumentWrapperSupport documentWrapperSupport,
+            @ConfigProperty(name = "openepcis.event-hash.cbv-version", defaultValue = "2.0.0") final String defaultCbvVersion) {
         this.managedExecutor = managedExecutor;
         this.documentWrapperSupport = documentWrapperSupport;
+        this.defaultCbvVersion = defaultCbvVersion;
     }
 
     // Method to convert the input XML/JSON EPCIS Document into Hash Ids based on the event information present in them.
@@ -170,16 +176,16 @@ public class EventHashGeneratorResource {
             Boolean beautifyPreHash,
             @Parameter(
                     description = "CBV version based on which Pre-Hash String and Hash-Id needs to be generated",
-                    schema = @Schema(description = "empty defaults to CBV version 2.0.0", enumeration = {"2.0.0", "2.1.0"})
+                    schema = @Schema(description = "empty uses the service default, CBV 2.0 unless openepcis.event-hash.cbv-version is set", enumeration = {"2.0.0", "2.1.0"})
             )
-            @DefaultValue("2.0.0")
+            @DefaultValue("")
             @QueryParam("cbvVersion")
             String cbvVersion) throws IOException {
         return getMulti(contentType, inputDocumentStream, hashAlgorithm, prehash, beautifyPreHash, resolveCbvVersion(cbvVersion));
     }
 
     @Path("/generate/event-hash/document")
-    @Consumes({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML})
+    @Consumes({MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML, MediaType.TEXT_XML})
     @Produces({MediaType.TEXT_PLAIN})
     @POST
     public Multi<String> generateHashIdText(
@@ -188,7 +194,7 @@ public class EventHashGeneratorResource {
             @DefaultValue("sha-256") @QueryParam("hashAlgorithm") String hashAlgorithm,
             @DefaultValue("false") @QueryParam("prehash") Boolean prehash,
             @DefaultValue("false") @QueryParam("beautifyPreHash") Boolean beautifyPreHash,
-            @DefaultValue("2.0.0") @QueryParam("cbvVersion") String cbvVersion) {
+            @DefaultValue("") @QueryParam("cbvVersion") String cbvVersion) {
         // Document endpoint, plain-text variant: pass the input stream straight through to getMulti
         final CBVVersion version = resolveCbvVersion(cbvVersion);
         return flattenToText(() -> getMulti(contentType, inputDocumentStream, hashAlgorithm, prehash, beautifyPreHash, version));
@@ -299,9 +305,9 @@ public class EventHashGeneratorResource {
 
             @Parameter(
                     description = "CBV version based on which Pre-Hash String and Hash-Id needs to be generated",
-                    schema = @Schema(description = "empty defaults to CBV version 2.0.0", enumeration = {"2.0.0", "2.1.0"})
+                    schema = @Schema(description = "empty uses the service default, CBV 2.0 unless openepcis.event-hash.cbv-version is set", enumeration = {"2.0.0", "2.1.0"})
             )
-            @DefaultValue("2.0.0")
+            @DefaultValue("")
             @QueryParam("cbvVersion")
             String cbvVersion) throws IOException {
         return getMulti(contentType, wrapEventsAsDocument(contentType, inputDocumentStream), hashAlgorithm, prehash, beautifyPreHash, resolveCbvVersion(cbvVersion));
@@ -317,7 +323,7 @@ public class EventHashGeneratorResource {
             @DefaultValue("sha-256") @QueryParam("hashAlgorithm") String hashAlgorithm,
             @DefaultValue("false") @QueryParam("prehash") Boolean prehash,
             @DefaultValue("false") @QueryParam("beautifyPreHash") Boolean beautifyPreHash,
-            @DefaultValue("2.0.0") @QueryParam("cbvVersion") String cbvVersion) {
+            @DefaultValue("") @QueryParam("cbvVersion") String cbvVersion) {
         // Events endpoint, plain-text variant: wrap JSON input then flatten the resulting Multi to text
         final CBVVersion version = resolveCbvVersion(cbvVersion);
         return flattenToText(() -> getMulti(contentType, wrapEventsAsDocument(contentType, inputDocumentStream), hashAlgorithm, prehash, beautifyPreHash, version));
@@ -350,14 +356,17 @@ public class EventHashGeneratorResource {
         hashParameters.add(hashAlgorithm != null && !hashAlgorithm.isEmpty() ? hashAlgorithm : SHA_256);
 
         return (
-                contentType.contains("application/xml")
+                // application/xml and text/xml both go to the XML parser
+                isXml(contentType)
                         ? eventHashGenerator.fromXml(inputDocumentStream, hashParameters.toArray(String[]::new))
                         : eventHashGenerator.fromJson(inputDocumentStream, hashParameters.toArray(String[]::new))
         ).runSubscriptionOn(managedExecutor);
     }
 
     // An unsupported cbvVersion is answered with 400 instead of silently hashing with CBV 2.0
-    private static CBVVersion resolveCbvVersion(final String cbvVersion) {
+    private CBVVersion resolveCbvVersion(final String requested) {
+        // No cbvVersion in the request: use the service setting
+        final String cbvVersion = requested == null || requested.isBlank() ? defaultCbvVersion : requested;
         return CbvBehavior.resolve(cbvVersion).orElseThrow(() -> new WebApplicationException(
                 Response.status(Response.Status.BAD_REQUEST).type(MediaType.TEXT_PLAIN)
                         .entity("Unsupported cbvVersion '" + cbvVersion + "', use 2.0 or 2.1").build()));
@@ -391,6 +400,21 @@ public class EventHashGeneratorResource {
 
     // Wrap a bare events stream into an EPCIS document envelope for JSON input; pass XML through unchanged.
     private InputStream wrapEventsAsDocument(final String contentType, final InputStream stream) throws IOException {
-        return contentType.contains("application/xml") ? stream : documentWrapperSupport.generateJsonDocumentWrapper(stream);
+        // XML events pass through; only JSON events get wrapped into a document
+        if (isXml(contentType)) {
+            return stream;
+        }
+        try {
+            return documentWrapperSupport.generateJsonDocumentWrapper(stream);
+        } catch (EventHashException e) {
+            throw new WebApplicationException(
+                    Response.status(Response.Status.BAD_REQUEST).type(MediaType.TEXT_PLAIN).entity(e.getMessage()).build());
+        }
+    }
+
+    // application/xml and text/xml (with or without charset) are both XML
+    private static boolean isXml(final String contentType){
+        // the subtype is "xml" for both; MediaType.valueOf drops a "; charset=..." part
+        return MediaType.valueOf(contentType).getSubtype().endsWith(EPCIS.XML_FORMAT);
     }
 }

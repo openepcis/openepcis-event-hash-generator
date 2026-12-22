@@ -48,7 +48,7 @@ public class DocumentWrapperSupport {
     final JsonParser jsonParser = jsonFactory.createParser(inputEventList);
     if (jsonParser.nextToken() != JsonToken.START_ARRAY) {
       jsonParser.close();
-      throw new IOException("Expecting input as JSON array");
+      throw new EventHashException("Expecting input as JSON array of events, e.g. [ {...} ]");
     }
     final PipedOutputStream outTransform = new PipedOutputStream();
     final InputStream convertedDocument = new PipedInputStream(outTransform);

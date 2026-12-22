@@ -182,6 +182,10 @@ public class ContextNode {
         final CbvBehavior behavior = CbvBehavior.of(cbvVersion);
         this.cbvBehavior = behavior; // remembered on the event root so sensor fields can read it
 
+        if (behavior.normaliseMasterData()) {
+            normaliseMasterData(false);
+        }
+
         if (behavior.inlineUserExtensions()) {
             // Inline behaviour (CBV 2.1+): user extensions are emitted alongside their standard fields.
             return epcisFieldsPreHashBuilder(behavior).trim();
@@ -276,6 +280,14 @@ public class ContextNode {
         // If the field matches to ignore field then do not include them within the event pre hash. Ex: recordTime
         if (fieldsToExclude.stream().anyMatch(name::startsWith)) {
             return null;
+        }
+
+        // CBV 2.1 rule 15: a CURIE in an IRI field becomes its full URI; in XML xmlns-declared prefix counts as a CURIE prefix, so XML and JSON hash alike
+        if (value != null && expandsAllCuries(currentNode) && CURIE_IRI_FIELDS.contains(name)) {
+            final String expanded = expandCurie(value, RULE_15_PREFIXES, currentNode != null && currentNode.getNamespaces() != null ? currentNode.getNamespaces() : namespaces);
+            if (!expanded.equals(value)) {
+                return epcisFieldFormatter(name, expanded, currentNode);
+            }
         }
 
         // For fields with name and value convert them to required WebURI format and suffix string if required during pre-hash creation.
@@ -375,6 +387,33 @@ public class ContextNode {
         return name + "=" + value;
     }
 
+    // CBV 2.1 step 25: inside masterDataAvailableFor, GS1 names are bare, @id/@type become id/type and IRI values become full URIs
+    private void normaliseMasterData(final boolean inside) {
+        final boolean block = !inside && name != null && EPCIS.MASTER_DATA_AVAILABLE_FOR.equals(gs1Term(name));
+        children.forEach(child -> child.normaliseMasterData(inside || block));
+
+        if (!(inside || block) || name == null) {
+            return; // outside the block nothing changes
+        }
+
+        // gs1:x, https://ref.gs1.org/voc/x and bare x are the same GS1 Web Vocabulary term, hashed bare
+        name = gs1Term(name);
+
+        if (name.equals(EPCIS.AT_ID) || name.equals(EPCIS.AT_TYPE)) {
+            name = name.substring(1);
+        }
+
+        if (value != null && (name.equals(EPCIS.ID) || Gs1WebVocabulary.get().isIri(name))) {
+            value = Gs1WebVocabulary.get().code(name, expandCurie(value, RULE_15_PREFIXES, namespaces));
+        }
+    }
+
+    // The bare name of a GS1 Web Vocabulary term written as gs1: CURIE or full URI; any other name unchanged
+    private String gs1Term(final String key) {
+        final String expanded = expandCurie(key, RULE_15_PREFIXES, namespaces);
+        return expanded.startsWith(EPCIS.GS1_VOC_DOMAIN) ? expanded.substring(EPCIS.GS1_VOC_DOMAIN.length()) : key;
+    }
+
     // CBV 2.1 rule 15 expands every CURIE; CBV 2.0 has no such rule, so the value stays as written
     private static boolean expandsAllCuries(final ContextNode node) {
         for (ContextNode n = node; n != null; n = n.getParent()) {
@@ -389,11 +428,17 @@ public class ContextNode {
 
     // Expand prefix:local with a declared namespace; absolute URIs and unknown prefixes are kept.
     private static String expandCurie(final String value, final Map<String, String> ns) {
+        return expandCurie(value, Map.of(), ns);
+    }
+
+    // Same, but the fixed prefixes (gs1, cbv, epcis of CBV 2.1 rule 15) win over the document's own declarations.
+    private static String expandCurie(final String value, final Map<String, String> fixed, final Map<String, String> ns) {
         final int colon = value.indexOf(':');
-        if (colon <= 0 || ns == null || value.startsWith("//", colon + 1)) {
+        if (colon <= 0 || value.startsWith("//", colon + 1)) {
             return value;
         }
-        final String namespace = ns.get(value.substring(0, colon));
+        final String prefix = value.substring(0, colon);
+        final String namespace = fixed.containsKey(prefix) ? fixed.get(prefix) : ns == null ? null : ns.get(prefix);
         return namespace == null ? value : namespace + value.substring(colon + 1);
     }
 

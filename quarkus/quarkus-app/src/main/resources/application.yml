@@ -28,7 +28,8 @@ quarkus:
 
   http:
     cors:
-      ~: true
+      # new key name since Quarkus 3.33; the old "~: true" is ignored, which left CORS off
+      enabled: true
       methods: GET,POST
       origins: "/.*/"
     port: 9000
@@ -45,8 +46,10 @@ quarkus:
   banner:
     path: "openepcis-banner.txt"
 
+  # new key name since Quarkus 3.33; same uber-jar as before
   package:
-    type: "uber-jar"
+    jar:
+      type: "uber-jar"
 
 mp:
   openapi:

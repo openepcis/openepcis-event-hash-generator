@@ -4,7 +4,7 @@
 
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Maven Central](https://img.shields.io/maven-central/v/io.openepcis/openepcis-event-hash-generator)](https://central.sonatype.com/artifact/io.openepcis/openepcis-event-hash-generator)
-[![Java CI](https://github.com/openepcis/openepcis-event-hash-generator/actions/workflows/maven-cli.yml/badge.svg)](https://github.com/openepcis/openepcis-event-hash-generator/actions/workflows/maven-cli.yml)
+[![Build](https://github.com/openepcis/openepcis-event-hash-generator/actions/workflows/build.yml/badge.svg)](https://github.com/openepcis/openepcis-event-hash-generator/actions/workflows/build.yml)
 [![Stars](https://img.shields.io/github/stars/openepcis/openepcis-event-hash-generator?style=social)](https://github.com/openepcis/openepcis-event-hash-generator)
 
 <h1 align="center">OpenEPCIS Event Hash Generator</h1>
@@ -33,12 +33,13 @@ Store the hash and duplicates are easy to find.
 4. [REST API](#rest-api)
 5. [Running with Docker and Podman](#running-with-docker-and-podman)
 6. [Running native binaries](#running-native-binaries)
-7. [Build from source](#build-from-source)
-8. [Releases](#releases)
-9. [Contributing](#contributing)
-10. [Related](#related)
-11. [References](#references)
-12. [License](#license)
+7. [How the hash is built](#how-the-hash-is-built)
+8. [Build from source](#build-from-source)
+9. [Releases](#releases)
+10. [Contributing](#contributing)
+11. [Related](#related)
+12. [References](#references)
+13. [License](#license)
 
 ## Features
 
@@ -72,7 +73,10 @@ curl -X POST "http://localhost:9000/api/generate/event-hash/document" \
 You get one hash id per event:
 
 ```json
-["ni:///sha-256;9b7d47...?ver=CBV2.0"]
+[
+  {"sha-256": "ni:///sha-256;df6523665bc5...?ver=CBV2.0"},
+  {"sha-256": "ni:///sha-256;32547b2344d5...?ver=CBV2.0"}
+]
 ```
 
 Or try it in the browser at `http://localhost:9000/q/swagger-ui/index.html`.
@@ -85,7 +89,7 @@ Add the dependency. The Maven Central badge above shows the newest version:
 <dependency>
     <groupId>io.openepcis</groupId>
     <artifactId>openepcis-event-hash-generator</artifactId>
-    <version>0.9.3</version>
+    <version>0.9.7</version>
 </dependency>
 ```
 
@@ -139,28 +143,29 @@ as the standard requires.
 
 ## REST API
 
-The service listens on port 9000. Both endpoints take a `POST` with the document or event as the body, and read
-the format from the `Content-Type` header (`application/json`, `application/xml` or `text/xml`).
+The service listens on port 9000. Both endpoints take a `POST` with the document or events as the body, and read
+the format from the `Content-Type` header (`application/json` or `application/xml`).
 
 | Endpoint                            | Body                               |
 |-------------------------------------|------------------------------------|
 | `/api/generate/event-hash/document` | A full EPCIS document              |
-| `/api/generate/event-hash/events`   | A single event or a list of events |
+| `/api/generate/event-hash/events`   | A JSON array of events, or one XML event |
 
-Use `Accept: application/json` for a JSON array of hash ids, or `Accept: text/plain` for one hash per line.
+Use `Accept: application/json` for a JSON array (one object per event, keyed by algorithm), or `Accept: text/plain`
+for one hash per line.
 
 | Query parameter   | Default   | What it does                                            |
 |-------------------|-----------|---------------------------------------------------------|
 | `hashAlgorithm`   | `sha-256` | Which algorithm to use, from the list under Features.   |
 | `prehash`         | `false`   | Also return the pre-hash string that was hashed.        |
 | `beautifyPreHash` | `false`   | Put each field of the pre-hash string on its own line.  |
-| `cbvVersion`      | `2.0.0`   | CBV rules to apply, `2.0.0` or `2.1.0`.                 |
+| `cbvVersion`      | `2.0`     | CBV rules to apply, `2.0` or `2.1`. Anything else gives HTTP 400. |
 
 Example with CBV 2.1 and the pre-hash string included:
 
 ```bash
 curl -X POST \
-  "http://localhost:9000/api/generate/event-hash/document?cbvVersion=2.1.0&prehash=true" \
+  "http://localhost:9000/api/generate/event-hash/document?cbvVersion=2.1&prehash=true" \
   -H "Content-Type: application/xml" \
   -H "Accept: application/json" \
   --data-binary @my-epcis-document.xml
@@ -199,24 +204,21 @@ Podman takes the same commands, just replace `docker` with `podman`.
 
 ### Configuration
 
-Two runtime properties are meant for operators. Each one accepts a JVM `-D` flag or an environment variable,
-which Quarkus converts automatically:
+Choose the CBV version per request with the `cbvVersion` query parameter (see [REST API](#rest-api)).
 
-| Property (JVM `-D`)                    | Environment variable                   | Default | Purpose                                                                                                                                                                                            |
-|----------------------------------------|----------------------------------------|---------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `openepcis.event-hash.cbv-version`     | `OPENEPCIS_EVENT_HASH_CBV_VERSION`     | `2.0.0` | Default CBV version used when a request does not include a `cbvVersion` query parameter.                                                                                                           |
-| `openepcis.eventhash.maxPendingEvents` | `OPENEPCIS_EVENTHASH_MAXPENDINGEVENTS` | `4096`  | Maximum number of pending events buffered between the SAX/JSON producer and a slow downstream consumer. Exceeding it fails the stream with `BackPressureFailure` rather than running out of memory. |
+The buffer between the parser and a slow consumer is a JVM system property:
 
-Example, CBV 2.1 as the default and a 16k event buffer:
+| Property                               | Default | Purpose                                                                                                        |
+|----------------------------------------|---------|----------------------------------------------------------------------------------------------------------------|
+| `openepcis.eventhash.maxPendingEvents` | `4096`  | Most events that may wait for a slow consumer. Above it the stream fails with `BackPressureFailure` instead of running out of memory. |
+
+With the JVM image, pass it through `JAVA_TOOL_OPTIONS`:
 
 ```bash
 docker run --rm -p 9000:9000 \
-  -e OPENEPCIS_EVENT_HASH_CBV_VERSION=2.1.0 \
-  -e OPENEPCIS_EVENTHASH_MAXPENDINGEVENTS=16384 \
+  -e JAVA_TOOL_OPTIONS=-Dopenepcis.eventhash.maxPendingEvents=16384 \
   ghcr.io/openepcis/event-hash-generator-service:latest
 ```
-
-See [`quarkus/quarkus-app/README.md`](quarkus/quarkus-app/README.md#configuration) for more detail.
 
 ### Observability
 
@@ -236,8 +238,8 @@ curl -s http://localhost:9000/q/health/ready
 ## Running native binaries
 
 Native binaries are compiled for one operating system and architecture, and they need no Java runtime installed.
-Get them from the [latest release](https://github.com/openepcis/openepcis-event-hash-generator/releases/latest),
-built for linux-amd64, linux-arm64, mac and windows.
+Get them from the [releases page](https://github.com/openepcis/openepcis-event-hash-generator/releases). Recent
+releases ship the CLI for Linux (amd64, arm64) and Windows, and the service runner for Linux.
 
 ### CLI
 
@@ -268,7 +270,7 @@ usage: OpenEPCIS Event Hash Generator Utility: [options] file.. url.., -
 The shaded jar works the same way:
 
 ```bash
-java -jar openepcis-event-hash-generator-cli-[version]-jar-with-dependencies.jar \
+java -jar openepcis-event-hash-generator-cli-[version].jar \
   -a sha-256 epcis-document.xml
 ```
 
@@ -282,9 +284,77 @@ The REST service on port 9000, with the Swagger UI at `http://localhost:9000/q/s
 
 ![epcis-event-hash-generator-service-native.png](doc/epcis-event-hash-generator-service-native.png)
 
+## How the hash is built
+
+The rules come from the GS1 CBV standard, section 8.9.2 (EPCIS Event Hash ID). Each event is turned into one
+pre-hash string: its fields in a fixed order, each written as `name=value` with no separators, lists sorted
+lexically, values in canonical form (full URIs, UTC timestamps with milliseconds, no trailing zeros). That string
+is then hashed with the chosen algorithm.
+
+### Canonical property order
+
+The same order applies to all five event types. A field that an event does not carry is simply left out.
+
+| #  | Field                                                                        |
+|----|------------------------------------------------------------------------------|
+| 1  | `eventType`                                                                  |
+| 2  | `eventTime`                                                                  |
+| 3  | `eventTimeZoneOffset`                                                        |
+| 4  | `epcList` / `epc`                                                            |
+| 5  | `parentID`                                                                   |
+| 6  | `inputEPCList` / `epc`                                                       |
+| 7  | `childEPCs` / `epc`                                                          |
+| 8  | `quantityList` / `quantityElement` (`epcClass`, `quantity`, `uom`)           |
+| 9  | `childQuantityList` / `quantityElement` (`epcClass`, `quantity`, `uom`)      |
+| 10 | `inputQuantityList` / `quantityElement` (`epcClass`, `quantity`, `uom`)      |
+| 11 | `outputEPCList` / `epc`                                                      |
+| 12 | `outputQuantityList` / `quantityElement` (`epcClass`, `quantity`, `uom`)     |
+| 13 | `action`                                                                     |
+| 14 | `transformationID`                                                           |
+| 15 | `bizStep`                                                                    |
+| 16 | `disposition`                                                                |
+| 17 | `persistentDisposition` (`set`, `unset`)                                     |
+| 18 | `readPoint` / `id`                                                           |
+| 19 | `bizLocation` / `id`                                                         |
+| 20 | `bizTransactionList` / `bizTransaction` (identifier, type)                   |
+| 21 | `sourceList` / `source` (source ID, type)                                    |
+| 22 | `destinationList` / `destination` (destination ID, type)                     |
+| 23 | `sensorElementList` / `sensorElement` (`sensorMetadata`, `sensorReport`)     |
+| 24 | `ilmd` / ILMD elements                                                       |
+| 25 | User extension elements                                                      |
+
+Inside row 23 the fields follow this order:
+
+- `sensorMetadata`: `time`, `startTime`, `endTime`, `deviceID`, `deviceMetadata`, `rawData`,
+  `dataProcessingMethod`, `bizRules`
+- `sensorReport`: `type`, `exception`, `deviceID`, `deviceMetadata`, `rawData`, `dataProcessingMethod`, `time`,
+  `microorganism`, `chemicalSubstance`, `value`, `component`, `stringValue`, `booleanValue`, `hexBinaryValue`,
+  `uriValue`, `minValue`, `maxValue`, `meanValue`, `sDev`, `percRank`, `percValue`, `uom`,
+  `coordinateReferenceSystem`
+
+ILMD elements and user extensions are written as `{namespace}localName=value` and sorted lexically.
+
+Never part of the hash: `recordTime`, `eventID`, `errorDeclaration`, `certificationInfo` and the JSON `@context`.
+
+### Differences between CBV 2.0 and 2.1
+
+Most events get the same pre-hash string under both versions. Pick the version with `cbvVersion` (REST) or the
+`EventHashGenerator` constructor; 2.0 is the default.
+
+| Topic                                             | CBV 2.0                                               | CBV 2.1                                                          |
+|---------------------------------------------------|-------------------------------------------------------|------------------------------------------------------------------|
+| `sensorElementList` name                          | Left out, only `sensorElement` appears                | Written once, like every other list name                         |
+| User extensions inside a standard field           | Collected at the end of the pre-hash string           | Written right after the regular fields of that standard field    |
+| CURIE values                                      | Only standard CBV and GS1 values are expanded         | Also any other CURIE declared in the document, in fields that hold an IRI |
+| Timestamps with more than 3 decimals              | Not stated in the standard; rounded like 2.1 here     | Rounded half-up to milliseconds                                  |
+| `masterDataAvailableFor` (draft step 25)          | Treated as a user extension                           | Names bare, `@id`/`@type` written as `id`/`type`, GS1 codes as full URIs |
+| Hash URI suffix                                   | `?ver=CBV2.0`                                         | `?ver=CBV2.1`                                                    |
+
+The CBV 2.1 rules are still a draft and may change before GS1 publishes them.
+
 ## Build from source
 
-You need JDK 25 and Maven. CI uses GraalVM Community Edition 25, and the native builds need GraalVM.
+You need JDK 25 and Maven. The native builds need GraalVM Community Edition 25, the same as the release workflow.
 
 ```bash
 export JAVA_HOME=$(/usr/libexec/java_home -v 25)
@@ -293,9 +363,8 @@ mvn -Pci-build clean package
 
 The `ci-build` profile turns off the code formatter plugin, which is usually what you want locally.
 
-The parent POM `io.openepcis:openepcis-bom` lives in
-[its own repository](https://github.com/openepcis/openepcis-bom) and is downloaded from Sonatype snapshots. If
-the build stops while resolving `openepcis-bom`, that is why.
+The parent POM `io.openepcis:openepcis-bom` lives in [its own repository](https://github.com/openepcis/openepcis-bom).
+If the build cannot resolve it, clone that repository and run `mvn install` there first.
 
 ```bash
 # Test the core library only
@@ -307,6 +376,27 @@ mvn -f quarkus/quarkus-app/pom.xml quarkus:dev
 # Native CLI binary, needs GraalVM
 mvn -Pci-build -Pnative clean package -DskipTests -f cli/pom.xml
 ```
+
+### GS1 Web Vocabulary file
+
+For CBV 2.1, codes inside `masterDataAvailableFor` are expanded to their full URI, for example
+`DEFORESTATION_REGULATION` to `https://ref.gs1.org/voc/RegulationTypeCode-DEFORESTATION_REGULATION`. The
+mapping comes from GS1's context file, bundled at `core/src/main/resources/gs1/GS1-WebVoc-context.jsonld`.
+It is read only when an event needs it, and never at all for CBV 2.0.
+
+The copy is pinned on purpose: hashes must not change because GS1 published something new, and hashing must
+work offline. Current copy: downloaded 2026-12-21, SHA-256 starting with `c78fd44319cd9d96`.
+
+To check whether GS1 has published a newer version, compare the two fingerprints:
+
+```bash
+curl -s https://ref.gs1.org/voc/data/GS1-WebVoc-context.jsonld \
+  | shasum -a 256
+shasum -a 256 core/src/main/resources/gs1/GS1-WebVoc-context.jsonld
+```
+
+If they differ, replace the file with the downloaded one, run `mvn -Pci-build clean verify`, and update the date
+and fingerprint above. A good moment to check is before each release.
 
 ## Releases
 
@@ -334,7 +424,7 @@ shows which field caused the difference.
 ## References
 
 - [GS1 EPCIS and CBV standard](https://www.gs1.org/standards/epcis) - defines the canonical form and the
-  hashing rules.
+  hashing rules (CBV section 8.9.2).
 - [epcis-event-hash-generator](https://github.com/RalphTro/epcis-event-hash-generator) - the reference Python
   implementation by Ralph Tröger, used to cross-check results.
 

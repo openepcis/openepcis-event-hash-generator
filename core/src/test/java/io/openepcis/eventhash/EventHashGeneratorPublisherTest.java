@@ -206,6 +206,69 @@ class EventHashGeneratorPublisherTest {
         }
     }
 
+    @Test
+    void curieInIriFieldsIsExpandedOnlyForCbv21() throws IOException {
+        // CBV 2.1 rule 15 expands a declared CURIE in every IRI field; undeclared prefixes and text values stay; CBV 2.0 expands nothing new
+        final String xml = "/2.0/EPCIS/XML/Capture/Documents/CurieInIriFields.xml";
+        final String json = "/2.0/EPCIS/JSON/Capture/Documents/CurieInIriFields.json";
+        final Map<String, String> xml21 = firstEvent(eventHashGenerator21, xml, true);
+        final Map<String, String> json21 = firstEvent(eventHashGenerator21, json, false);
+        final String prehash = xml21.get("prehash");
+
+        assertTrue(prehash.contains("bizStep=https://ns.example.com/epcis/checking"), prehash);
+        assertTrue(prehash.contains("type=https://ref.gs1.org/cbv/my_own_party"), prehash);
+        assertTrue(prehash.contains("id=https://ns.example.com/epcis/dock1"), prehash);
+        assertTrue(prehash.contains("bizTransaction=https://ns.example.com/epcis/po1"), prehash);
+        assertTrue(prehash.contains("source=https://ns.example.com/epcis/party1"), prehash);
+        assertTrue(prehash.contains("deviceID=https://ns.example.com/epcis/dev1"), prehash);
+        assertTrue(prehash.contains("id=geo:42.698334,23.319941"), prehash);
+        assertTrue(prehash.contains("{https://ns.example.com/epcis/}status=gs1:Active"), prehash);
+        assertEquals(xml21.get("prehash"), json21.get("prehash"));
+        assertEquals(xml21.get("sha-256"), json21.get("sha-256"));
+
+        final Map<String, String> xml20 = firstEvent(eventHashGenerator, xml, true);
+        final Map<String, String> json20 = firstEvent(eventHashGenerator, json, false);
+        assertTrue(xml20.get("prehash").contains("bizStep=example:checking"), xml20.get("prehash"));
+        assertTrue(xml20.get("prehash").contains("source=example:party1"), xml20.get("prehash"));
+        assertEquals(xml20.get("sha-256"), json20.get("sha-256"));
+    }
+
+    @Test
+    void masterDataAvailableForFollowsCbv21Step25() throws IOException {
+        // CBV 2.1 step 25 example confirmed by GS1: names stay bare, GS1 code values become full URIs
+        final String resource = "/2.1/EPCIS/JSON/Capture/Documents/ObjectEvent_with_masterDataAvailableFor_cbv21_example.json";
+        final Map<String, String> v21 = firstEvent(eventHashGenerator21, resource, false);
+        assertEquals("ni:///sha-256;8ce718bf694eb378d31981d2f3fb318c5d7aefc473cf02900ffa27c995b7fb85?ver=CBV2.1", v21.get("sha-256"), v21.get("prehash"));
+
+        // @id instead of id, and the code written as a gs1: CURIE or as its full URI, give the same hash
+        final ObjectNode event = (ObjectNode) new ObjectMapper().readTree(getClass().getResourceAsStream(resource)).at("/epcisBody/eventList/0");
+        final ObjectNode block = (ObjectNode) event.at("/masterDataAvailableFor/0");
+        final ObjectNode regulation = (ObjectNode) block.at("/regulatoryInformation/0");
+        block.set("@id", block.remove("id"));
+        regulation.put("regulationType", "gs1:RegulationTypeCode-DEFORESTATION_REGULATION");
+        assertEquals(v21.get("sha-256"), eventHashGenerator21.fromObjectNode(event, "prehash", "sha-256").subscribe().asStream().toList().getFirst().get("sha-256"));
+        regulation.put("regulationType", "https://ref.gs1.org/voc/RegulationTypeCode-DEFORESTATION_REGULATION");
+        assertEquals(v21.get("sha-256"), eventHashGenerator21.fromObjectNode(event, "prehash", "sha-256").subscribe().asStream().toList().getFirst().get("sha-256"));
+
+        // CBV 2.0 has no step 25: the code value stays as written
+        assertTrue(firstEvent(eventHashGenerator, resource, false).get("prehash").contains("regulationType=DEFORESTATION_REGULATION"));
+    }
+
+    @Test
+    void masterDataAvailableForGs1NamesHashBare() throws IOException {
+        // gs1:x, https://ref.gs1.org/voc/x and bare x are one GS1 Web Vocabulary term, so CBV 2.1 hashes all three like the bare example
+        final String resource = "/2.1/EPCIS/JSON/Capture/Documents/ObjectEvent_with_masterDataAvailableFor_cbv21_example.json";
+        final String expected = firstEvent(eventHashGenerator21, resource, false).get("sha-256");
+
+        final ObjectNode event = (ObjectNode) new ObjectMapper().readTree(getClass().getResourceAsStream(resource)).at("/epcisBody/eventList/0");
+        event.set("gs1:masterDataAvailableFor", event.remove("masterDataAvailableFor"));
+        final ObjectNode regulation = (ObjectNode) event.at("/gs1:masterDataAvailableFor/0/regulatoryInformation/0");
+        regulation.set("gs1:regulationType", regulation.remove("regulationType"));
+        regulation.set("https://ref.gs1.org/voc/regulatoryAct", regulation.remove("regulatoryAct"));
+
+        assertEquals(expected, eventHashGenerator21.fromObjectNode(event, "prehash", "sha-256").subscribe().asStream().toList().getFirst().get("sha-256"));
+    }
+
     // Hashes a test resource and returns its only event (pre-hash string plus sha-256)
     private Map<String, String> firstEvent(final EventHashGenerator generator, final String resource, final boolean xml) throws IOException {
         final InputStream stream = getClass().getResourceAsStream(resource);

@@ -41,6 +41,9 @@ class EventHashGeneratorParityTest {
     private static final String JSON_DIR = "2.0/EPCIS/JSON/Capture/Documents/";
     private static final String XML_DIR = "2.0/EPCIS/XML/Capture/Documents/";
 
+    // Path for EPCIS 2.1 JSON-only capture documents
+    private static final String JSON_21_DIR = "2.1/EPCIS/JSON/Capture/Documents/";
+
     // Path for EPCIS Query documents party test
     private static final String JSON_QUERY_DIR = "2.0/EPCIS/JSON/Query/";
     private static final String XML_QUERY_DIR = "2.0/EPCIS/XML/Query/";
@@ -86,6 +89,26 @@ class EventHashGeneratorParityTest {
             assertTrue(j.get(ALGORITHM).endsWith(expectedSuffix(version)),
                     () -> event + ": expected the hash to end with " + expectedSuffix(version) + " but was " + j.get(ALGORITHM));
         }));
+    }
+
+    // EPCIS 2.1 JSON-only documents (masterDataAvailableFor has no XML form), each with both CBV versions
+    static Stream<Arguments> jsonOnly21Documents() throws IOException {
+        final Set<String> names = new TreeSet<>(baseNames(readResourceIndex(), JSON_21_DIR, ".json"));
+        assertFalse(names.isEmpty(), "No EPCIS 2.1 JSON documents found in: " + RESOURCE_INDEX);
+        return names.stream()
+                .flatMap(base -> Stream.of(CBVVersion.VERSION_2_0_0, CBVVersion.VERSION_2_1_0).map(version -> Arguments.of(base, version)));
+    }
+
+    // No XML twin to compare with, so each document must at least give one hash per event with the right suffix
+    @ParameterizedTest(name = "[CBV {1}] {0}")
+    @MethodSource("jsonOnly21Documents")
+    void jsonOnly21DocumentsHash(final String baseName, final CBVVersion version) throws IOException {
+        final List<Map<String, String>> events = hashEvents(JSON_21_DIR + baseName + ".json", false, version);
+        final String document = baseName + " [CBV " + version.getVersion() + "]";
+
+        assertFalse(events.isEmpty(), document + ": the JSON document produced no events");
+        assertAll(events.stream().map(e -> () -> assertTrue(e.get(ALGORITHM).endsWith(expectedSuffix(version)),
+                () -> document + ": unexpected hash " + e.get(ALGORITHM))));
     }
 
     // Every document published both as a capture document and as a query document, in the same format

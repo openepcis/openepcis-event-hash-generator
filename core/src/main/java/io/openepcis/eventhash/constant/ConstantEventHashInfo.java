@@ -176,6 +176,17 @@ public class ConstantEventHashInfo {
                     EPCIS.BIZ_TRANSACTION,
                     EPCIS.ILMD);
 
+    /** Fields the EPCIS context types as IRIs ("@id"/"@vocab"); CBV 2.1 rule 15 expands a CURIE in them, text values stay as written. */
+    public static final List<String> CURIE_IRI_FIELDS = List.of(
+            EPCIS.BIZ_STEP, EPCIS.DISPOSITION, EPCIS.SET, EPCIS.UNSET, EPCIS.TYPE, EPCIS.EXCEPTION, EPCIS.COMPONENT,
+            EPCIS.ID, EPCIS.EPC, EPCIS.EPC_LIST, EPCIS.CHILD_EPCS, EPCIS.INPUT_EPC_LIST, EPCIS.OUTPUT_EPC_LIST,
+            EPCIS.EPC_CLASS, EPCIS.PARENT_ID, EPCIS.TRANSFORMATION_ID, EPCIS.BIZ_TRANSACTION, EPCIS.SOURCE, EPCIS.DESTINATION,
+            EPCIS.DEVICE_ID, EPCIS.DEVICE_META_DATA, EPCIS.RAW_DATA, EPCIS.DATA_PROCESSING_METHOD, EPCIS.BIZ_RULES,
+            EPCIS.MICROORGANISM, EPCIS.CHEMICAL_SUBSTANCE, EPCIS.COORDINATE_REFERENCE_SYSTEM, EPCIS.URI_VALUE);
+    /** CURIE prefixes CBV 2.1 rule 15 fixes, whatever a document declares. */
+    public static final Map<String, String> RULE_15_PREFIXES = Map.of(
+            EPCIS.GS1, EPCIS.GS1_VOC_DOMAIN, EPCIS.CBV, EPCIS.GS1_CBV_DOMAIN, EPCIS.EPCIS_NAMESPACE_PREFIX, EPCIS.GS1_EPCIS_DOMAIN);
+
     public static final List<String> SHORTNAME_FIELDS =
             List.of(
                     EPCIS.EPC,

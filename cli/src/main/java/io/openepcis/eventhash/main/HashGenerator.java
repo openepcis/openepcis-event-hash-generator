@@ -15,14 +15,9 @@
  */
 package io.openepcis.eventhash.main;
 
+import io.openepcis.constants.EPCIS;
 import io.openepcis.eventhash.EventHashGenerator;
-import java.io.*;
-import java.util.*;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-import java.util.function.Consumer;
-import java.util.stream.Stream;
+import io.smallrye.mutiny.Multi;
 import org.apache.commons.cli.*;
 import org.apache.commons.io.filefilter.WildcardFileFilter;
 import org.apache.http.HttpEntity;
@@ -31,13 +26,19 @@ import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClients;
 import org.apache.http.util.EntityUtils;
 
+import java.io.*;
+import java.util.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
+
 public class HashGenerator {
 
   private static final Options options;
   private static final CommandLineParser parser;
 
-  private static final String TYPE_XML = "xml";
-  private static final String TYPE_JSON = "json";
   private static final String PREHASH = "prehash";
   private static final String PREHASHES_SUFFIX = ".prehashes";
   private static final String HASHES_SUFFIX = ".hashes";
@@ -145,7 +146,7 @@ public class HashGenerator {
         System.out.println("batch mode not supported when reading from stdin");
         System.exit(1);
       }
-      final String type = cmd.hasOption("e") ? cmd.getOptionValue("e").toLowerCase() : TYPE_JSON;
+      final String type = cmd.hasOption("e") ? cmd.getOptionValue("e").toLowerCase() : EPCIS.JSON_FORMAT;
       runHashGenerator(type, System.in, hashAlgorithms, createConsumer(Optional.empty()));
     } else {
       for (final String path : cmd.getArgs()) {
@@ -166,8 +167,8 @@ public class HashGenerator {
       String path, CommandLine cmd, boolean batchMode, String[] hashAlgorithms) throws IOException {
     final String type =
         !cmd.hasOption("e") && path.toLowerCase().endsWith(".xml")
-            ? TYPE_XML
-            : cmd.hasOption("e") ? cmd.getOptionValue("e").toLowerCase() : TYPE_JSON;
+            ? EPCIS.XML_FORMAT
+            : cmd.hasOption("e") ? cmd.getOptionValue("e").toLowerCase() : EPCIS.JSON_FORMAT;
 
     // Check if the path contains the http/https if so then make remote request call
     if (path.matches("^(https?)://.*$")) {
@@ -275,45 +276,25 @@ public class HashGenerator {
     };
   }
 
-  // Private method to validate the JSON if JSON then call the respective JSON method else call XML
-  // method.
+  // Hash one document and print every result before returning.
   private static void runHashGenerator(
       final String type,
       final InputStream inputStream,
       final String[] hashAlgorithms,
       Consumer<? super Map<String, String>> consumer) {
     try {
-      if (TYPE_XML.equals(type.toLowerCase())) {
-        xmlDocumentHashIdGenerator(inputStream, hashAlgorithms, consumer);
-      } else {
-        jsonDocumentHashIdGenerator(inputStream, hashAlgorithms, consumer);
-      }
+      final EventHashGenerator generator = createEventHashGenerator();
+      // pick the parser by type, as before
+      final Multi<Map<String, String>> hashes =
+              EPCIS.XML_FORMAT.equalsIgnoreCase(type)
+                      ? generator.fromXml(inputStream, hashAlgorithms)
+                      : generator.fromJson(inputStream, hashAlgorithms);
+      // Block until the stream completes, so main() cannot exit and batch files cannot close first
+      hashes.subscribe().asStream().forEach(consumer);
     } catch (Exception e) {
-      throw new RuntimeException(e);
+      // print the error and exit 1, instead of a silent exit 0
+      fail(e);
     }
-  }
-
-  // Private method to generate Hash IDs for the EPCIS in XML format.
-  private static void xmlDocumentHashIdGenerator(
-      final InputStream xmlStream,
-      final String[] hashAlgorithms,
-      Consumer<? super Map<String, String>> consumer) {
-    createEventHashGenerator()
-        .fromXml(xmlStream, hashAlgorithms)
-        .subscribe()
-        .with(consumer, HashGenerator::fail);
-  }
-
-  // Private method to generate Hash Ids for the EPCIS events in JSON/JSON-LD format.
-  private static void jsonDocumentHashIdGenerator(
-      final InputStream jsonStream,
-      final String[] hashAlgorithms,
-      Consumer<? super Map<String, String>> consumer)
-      throws IOException {
-    createEventHashGenerator()
-        .fromJson(jsonStream, hashAlgorithms)
-        .subscribe()
-        .with(consumer, HashGenerator::fail);
   }
 
   private static EventHashGenerator createEventHashGenerator() {

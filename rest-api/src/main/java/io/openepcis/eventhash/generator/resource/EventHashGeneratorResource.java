@@ -20,6 +20,7 @@ import io.openepcis.constants.EPCIS;
 import io.openepcis.eventhash.CbvBehavior;
 import io.openepcis.eventhash.DocumentWrapperSupport;
 import io.openepcis.eventhash.EventHashGenerator;
+import io.openepcis.eventhash.exception.EventHashException;
 import io.openepcis.model.epcis.EPCISDocument;
 import io.openepcis.model.epcis.EPCISEvent;
 import io.openepcis.model.rest.ProblemResponseBody;
@@ -400,7 +401,15 @@ public class EventHashGeneratorResource {
     // Wrap a bare events stream into an EPCIS document envelope for JSON input; pass XML through unchanged.
     private InputStream wrapEventsAsDocument(final String contentType, final InputStream stream) throws IOException {
         // XML events pass through; only JSON events get wrapped into a document
-        return isXml(contentType) ? stream : documentWrapperSupport.generateJsonDocumentWrapper(stream);
+        if (isXml(contentType)) {
+            return stream;
+        }
+        try {
+            return documentWrapperSupport.generateJsonDocumentWrapper(stream);
+        } catch (EventHashException e) {
+            throw new WebApplicationException(
+                    Response.status(Response.Status.BAD_REQUEST).type(MediaType.TEXT_PLAIN).entity(e.getMessage()).build());
+        }
     }
 
     // application/xml and text/xml (with or without charset) are both XML

@@ -30,6 +30,8 @@ import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.MediaType;
 
+import io.openepcis.eventhash.exception.EventHashException;
+import jakarta.ws.rs.BadRequestException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Duration;
@@ -137,7 +139,13 @@ public class EventHashGeneratorServlets {
         @Override
         protected void doPost(final HttpServletRequest req, final HttpServletResponse resp) throws IOException {
             // Events endpoint: caller sends bare events; wrap them in a synthetic document for the JSON parser.
-            dispatch(req, resp, servletSupport, List.of(MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML, MediaType.TEXT_XML), documentWrapperSupport::generateJsonDocumentWrapper);
+            dispatch(req, resp, servletSupport, List.of(MediaType.APPLICATION_JSON, MediaType.APPLICATION_XML, MediaType.TEXT_XML), in -> {
+                try {
+                    return documentWrapperSupport.generateJsonDocumentWrapper(in);
+                } catch (EventHashException e) {
+                    throw new BadRequestException(e.getMessage(), e);
+                }
+            });
         }
     }
 }

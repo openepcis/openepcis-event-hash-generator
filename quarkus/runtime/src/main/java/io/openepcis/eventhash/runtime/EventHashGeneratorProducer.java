@@ -23,19 +23,21 @@ import jakarta.enterprise.context.RequestScoped;
 import jakarta.enterprise.inject.Produces;
 import org.eclipse.microprofile.config.inject.ConfigProperty;
 
+import java.util.Optional;
+
 @ApplicationScoped
 public class EventHashGeneratorProducer {
 
-    // Configurable default CBV version. Can be overridden at startup with -Dopenepcis.event-hash.cbv-version=2.1.0
-    @ConfigProperty(name = "openepcis.event-hash.cbv-version", defaultValue = "2.0.0")
-    String cbvVersion;
+    // Empty means CBVVersion.DEFAULT. Can be overridden at startup with -Dopenepcis.event-hash.cbv-version=2.1.0
+    @ConfigProperty(name = "openepcis.event-hash.cbv-version")
+    Optional<String> cbvVersion;
 
     @Produces
     @RequestScoped
     public EventHashGenerator createEventHashGenerator() {
-        // Accepts 2.0, 2.1, 2.0.0 or 2.1.0; a wrong setting fails loudly instead of silently using 2.0
-        final CBVVersion version = CbvBehavior.resolve(cbvVersion)
-                .orElseThrow(() -> new IllegalArgumentException("Unsupported openepcis.event-hash.cbv-version '" + cbvVersion + "'"));
+        // Accepts 2.0, 2.1, 2.0.0 or 2.1.0; a wrong setting fails loudly instead of silently using the default
+        final CBVVersion version = CbvBehavior.resolve(cbvVersion.orElse(null))
+                .orElseThrow(() -> new IllegalArgumentException("Unsupported openepcis.event-hash.cbv-version '" + cbvVersion.orElse("") + "'"));
         return new EventHashGenerator(version);
     }
 }

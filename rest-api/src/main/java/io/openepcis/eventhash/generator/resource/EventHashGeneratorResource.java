@@ -48,6 +48,7 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 @Path("/api")
@@ -61,10 +62,11 @@ public class EventHashGeneratorResource {
 
     public EventHashGeneratorResource(final ManagedExecutor managedExecutor,
             final DocumentWrapperSupport documentWrapperSupport,
-            @ConfigProperty(name = "openepcis.event-hash.cbv-version", defaultValue = "2.0.0") final String defaultCbvVersion) {
+            @ConfigProperty(name = "openepcis.event-hash.cbv-version") final Optional<String> defaultCbvVersion) {
         this.managedExecutor = managedExecutor;
         this.documentWrapperSupport = documentWrapperSupport;
-        this.defaultCbvVersion = defaultCbvVersion;
+        // empty means CBVVersion.DEFAULT
+        this.defaultCbvVersion = defaultCbvVersion.orElse("");
     }
 
     // Method to convert the input XML/JSON EPCIS Document into Hash Ids based on the event information present in them.

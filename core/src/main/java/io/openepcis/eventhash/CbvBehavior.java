@@ -45,8 +45,8 @@ public record CbvBehavior(boolean inlineUserExtensions, boolean keepSensorElemen
     //  Behaviour configuration for CBV 2.1.
     public static final CbvBehavior CBV_2_1 = new CbvBehavior(true, true, true, true, "?ver=CBV2.1");
 
-    // Default value for the CBV for hash generation current default: 2.0; change only this line to promote to 2.1 / 2.2 later.
-    public static final CBVVersion DEFAULT_VERSION = CBVVersion.VERSION_2_0_0;
+    // Default value for the CBV for hash generation current default: 2.0. Managed in openepcis-epcis-constants, one place for every module
+    public static final CBVVersion DEFAULT_VERSION = CBVVersion.DEFAULT;
 
     /**
      * New CBV versions should be added here explicitly rather than relying on the {@link #DEFAULT} fallback.
@@ -66,7 +66,7 @@ public record CbvBehavior(boolean inlineUserExtensions, boolean keepSensorElemen
 
     // Resolves user input such as "2.1", "2.1.0" or "CBV2.1"; blank gives the default, anything unsupported is empty
     public static Optional<CBVVersion> resolve(final String value) {
-        // no value: keep today's 2.0 default
+        // no value: use the default from the constants
         if (StringUtils.isBlank(value)) return Optional.of(DEFAULT_VERSION);
 
         final String version = value.trim().replaceFirst("(?i)^cbv\\s*", ""); // accept "CBV2.1" and "cbv 2.1"
